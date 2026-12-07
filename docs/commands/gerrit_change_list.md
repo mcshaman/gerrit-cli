@@ -1,0 +1,51 @@
+## gerrit change list
+
+List changes
+
+### Synopsis
+
+Lists changes, newest first. Inside a git repository cloned from the configured
+Gerrit server, only changes for that project are listed unless --project or
+--all-projects is given. Extra arguments are passed to Gerrit as search
+operators (see Gerrit's "Searching Changes" documentation).
+
+```
+gerrit change list [search operators...] [flags]
+```
+
+### Examples
+
+```
+  gerrit change list --owner self
+  gerrit change list --reviewer self --all-projects
+  gerrit change list --status merged --limit 10
+  gerrit change list is:wip label:Verified=-1
+```
+
+### Options
+
+```
+  -A, --all-projects      don't limit the list to the current repository's project
+  -b, --branch string     only changes targeting this branch
+  -h, --help              help for list
+      --json              print JSON
+  -n, --limit int         list at most this many changes (0 for the server's limit) (default 25)
+  -o, --owner string      only changes owned by this account ("self" for you)
+  -p, --project string    only changes in this project
+  -r, --reviewer string   only changes this account reviews ("self" for you)
+  -s, --status string     open, merged, abandoned, closed or all (default "open")
+  -t, --topic string      only changes with this topic
+```
+
+### Options inherited from parent commands
+
+```
+      --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
+      --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
+      --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
+```
+
+### SEE ALSO
+
+* [gerrit change](gerrit_change.md)	 - Find and inspect changes
+

@@ -1,0 +1,226 @@
+package gerrit
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// ErrNotFound is returned when a change or other object doesn't exist or isn't visible.
+var ErrNotFound = errors.New("not found")
+
+// Account identifies a person as Gerrit's query output describes them.
+type Account struct {
+	Name     string `json:"name,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Username string `json:"username,omitempty"`
+}
+
+// Display returns the best name to show for the account.
+func (a Account) Display() string {
+	switch {
+	case a.Name != "":
+		return a.Name
+	case a.Username != "":
+		return a.Username
+	default:
+		return a.Email
+	}
+}
+
+// Approval is a vote on a label.
+type Approval struct {
+	Type      string  `json:"type"`
+	Value     string  `json:"value"`
+	By        Account `json:"by"`
+	GrantedOn int64   `json:"grantedOn,omitempty"`
+}
+
+// FileChange is one file touched by a patch set.
+type FileChange struct {
+	File       string `json:"file"`
+	Type       string `json:"type"`
+	Insertions int    `json:"insertions"`
+	Deletions  int    `json:"deletions"`
+}
+
+// PatchSet is a revision of a change.
+type PatchSet struct {
+	Number         int          `json:"number"`
+	Revision       string       `json:"revision"`
+	Ref            string       `json:"ref"`
+	Uploader       Account      `json:"uploader"`
+	Author         Account      `json:"author"`
+	CreatedOn      int64        `json:"createdOn"`
+	Kind           string       `json:"kind,omitempty"`
+	Approvals      []Approval   `json:"approvals,omitempty"`
+	Files          []FileChange `json:"files,omitempty"`
+	SizeInsertions int          `json:"sizeInsertions"`
+	SizeDeletions  int          `json:"sizeDeletions"`
+}
+
+// Comment is a message on a change.
+type Comment struct {
+	Timestamp int64   `json:"timestamp"`
+	Reviewer  Account `json:"reviewer"`
+	Message   string  `json:"message"`
+}
+
+// Change is a change as returned by the query command. Field names follow Gerrit's.
+type Change struct {
+	Number          int       `json:"number"`
+	ID              string    `json:"id"`
+	Project         string    `json:"project"`
+	Branch          string    `json:"branch"`
+	Topic           string    `json:"topic,omitempty"`
+	Hashtags        []string  `json:"hashtags,omitempty"`
+	Subject         string    `json:"subject"`
+	Owner           Account   `json:"owner"`
+	URL             string    `json:"url"`
+	CommitMessage   string    `json:"commitMessage,omitempty"`
+	Status          string    `json:"status"`
+	Open            bool      `json:"open"`
+	WIP             bool      `json:"wip,omitempty"`
+	CreatedOn       int64     `json:"createdOn"`
+	LastUpdated     int64     `json:"lastUpdated"`
+	CurrentPatchSet *PatchSet `json:"currentPatchSet,omitempty"`
+	Comments        []Comment `json:"comments,omitempty"`
+	AllReviewers    []Account `json:"allReviewers,omitempty"`
+}
+
+// QueryChanges runs a change query. terms are Gerrit search operators such as
+// "status:open" or Term("owner", "Alice Example"). With details, each change includes its
+// current patch set, files, approvals, comments, reviewers and commit message.
+func QueryChanges(ctx context.Context, c Client, terms []string, details bool) ([]Change, error) {
+	if len(terms) == 0 {
+		return nil, errors.New("query changes: no search terms")
+	}
+	args := []string{"query", "--format=JSON"}
+	if details {
+		args = append(args, "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message")
+	}
+	args = append(args, terms...)
+	out, err := c.Run(ctx, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query changes: %w", err)
+	}
+	return parseQuery(out)
+}
+
+func parseQuery(out []byte) ([]Change, error) {
+	changes := []Change{}
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var kind struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(line, &kind); err != nil {
+			return nil, fmt.Errorf("query changes: unexpected reply: %w", err)
+		}
+		switch kind.Type {
+		case "stats":
+			continue
+		case "error":
+			return nil, fmt.Errorf("query changes: %s", kind.Message)
+		}
+		var ch Change
+		if err := json.Unmarshal(line, &ch); err != nil {
+			return nil, fmt.Errorf("query changes: unexpected reply: %w", err)
+		}
+		changes = append(changes, ch)
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("query changes: %w", err)
+	}
+	return changes, nil
+}
+
+// GetChange returns one change with details. id is a change number or a Change-Id.
+func GetChange(ctx context.Context, c Client, id string) (Change, error) {
+	if id == "" || strings.ContainsAny(id, " \t\"") {
+		return Change{}, fmt.Errorf("%q is not a change number or Change-Id", id)
+	}
+	changes, err := QueryChanges(ctx, c, []string{"change:" + id}, true)
+	if err != nil {
+		return Change{}, err
+	}
+	switch len(changes) {
+	case 0:
+		return Change{}, fmt.Errorf("change %s: %w", id, ErrNotFound)
+	case 1:
+		return changes[0], nil
+	default:
+		numbers := make([]string, len(changes))
+		for i, ch := range changes {
+			numbers[i] = strconv.Itoa(ch.Number)
+		}
+		return Change{}, fmt.Errorf("change %s matches %d changes (%s); use a change number",
+			id, len(changes), strings.Join(numbers, ", "))
+	}
+}
+
+// Term builds a search operator, quoting the value when it holds spaces, quotes or
+// brackets, e.g. Term("owner", "Alice Example") is `owner:"Alice Example"`.
+func Term(operator, value string) string {
+	if value != "" && !strings.ContainsAny(value, " \t\"'(){}") {
+		return operator + ":" + value
+	}
+	return operator + `:"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+}
+
+// ChangeFilter describes a change search in terms of common fields.
+type ChangeFilter struct {
+	Owner    string
+	Reviewer string
+	Project  string
+	Branch   string
+	Topic    string
+	Status   string   // open, merged, abandoned, closed or all; empty means open
+	Limit    int      // 0 means the server's limit
+	Extra    []string // raw search operators, added as given
+}
+
+// Terms turns the filter into search operators for QueryChanges.
+func (f ChangeFilter) Terms() ([]string, error) {
+	var terms []string
+	switch f.Status {
+	case "", "open":
+		terms = append(terms, "status:open")
+	case "merged", "abandoned", "closed":
+		terms = append(terms, "status:"+f.Status)
+	case "all":
+	default:
+		return nil, fmt.Errorf("unknown status %q: use open, merged, abandoned, closed or all", f.Status)
+	}
+	for _, t := range []struct{ op, value string }{
+		{"owner", f.Owner}, {"reviewer", f.Reviewer}, {"project", f.Project},
+		{"branch", f.Branch}, {"topic", f.Topic},
+	} {
+		if t.value != "" {
+			terms = append(terms, Term(t.op, t.value))
+		}
+	}
+	terms = append(terms, f.Extra...)
+	if len(terms) == 0 {
+		// "all" with nothing else: Gerrit needs at least one search operator.
+		terms = append(terms, "(status:open OR status:closed)")
+	}
+	if f.Limit < 0 {
+		return nil, fmt.Errorf("limit %d is negative", f.Limit)
+	}
+	if f.Limit > 0 {
+		terms = append(terms, "limit:"+strconv.Itoa(f.Limit))
+	}
+	return terms, nil
+}

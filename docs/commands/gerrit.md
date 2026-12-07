@@ -7,7 +7,9 @@ Work with Gerrit code review from the command line
 gerrit wraps Gerrit's SSH commands in friendly subcommands.
 
 It connects with your own ssh setup (keys, agent, ~/.ssh/config), so anything
-that works with `ssh -p 29418 <host> gerrit …` works here.
+that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from
+flags, then GERRIT_* environment variables, then the config file
+(see `gerrit config init`).
 
 ### Options
 
@@ -20,5 +22,9 @@ that works with `ssh -p 29418 <host> gerrit …` works here.
 
 ### SEE ALSO
 
+* [gerrit change](gerrit_change.md)	 - Find and inspect changes
+* [gerrit config](gerrit_config.md)	 - Set up and show connection settings
+* [gerrit group](gerrit_group.md)	 - Work with groups of accounts
+* [gerrit project](gerrit_project.md)	 - Work with projects (repositories)
 * [gerrit version](gerrit_version.md)	 - Print the CLI version and the Gerrit server's version
 

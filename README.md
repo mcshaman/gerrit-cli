@@ -7,8 +7,8 @@ completion for projects, people, branches and changes.
 It connects with your own ssh setup (keys, agent, `~/.ssh/config`), so if you can push to
 Gerrit over ssh, `gerrit` works with no extra credentials. Linux only.
 
-> **Status:** early development. Only `gerrit version` exists so far. Listing and viewing
-> changes, completion, reviewing and pushing are planned.
+> **Status:** early development. Read-only commands (projects, changes, groups) work.
+> Completion, reviewing and pushing are planned.
 
 ## Install
 
@@ -20,22 +20,55 @@ go install github.com/mcshaman/gerrit-cli/cmd/gerrit@latest
 
 Prebuilt Linux binaries will be published on GitHub Releases from v0.1.0.
 
-## Usage
+## Setup
+
+Save your server once, then check the connection:
 
 ```sh
-gerrit version --host review.example.com
+gerrit config init --host review.example.com   # add --user or --port if ssh needs them
+gerrit version
 ```
 
-Connection settings, as flags or environment variables (flags win):
+The config file is `~/.config/gerrit-cli/config.yaml` (or `$GERRIT_CONFIG`):
 
-| Flag     | Environment   | Default                         |
-| -------- | ------------- | ------------------------------- |
+```yaml
+host: review.example.com
+port: 29418   # optional; 0 leaves it to your ssh config
+user: alice   # optional; defaults to your ssh config
+```
+
+Each setting can also come from an environment variable or a flag. Flags beat environment
+variables, which beat the config file. `gerrit config show` prints the settings in use and
+where each one came from.
+
+| Flag     | Environment   | Default                                                          |
+| -------- | ------------- | ---------------------------------------------------------------- |
 | `--host` | `GERRIT_HOST` | none (required to reach a server); a `~/.ssh/config` alias works |
-| `--port` | `GERRIT_PORT` | `29418`; `0` leaves it to your ssh config |
-| `--user` | `GERRIT_USER` | your ssh config                 |
+| `--port` | `GERRIT_PORT` | `29418`; `0` leaves it to your ssh config                        |
+| `--user` | `GERRIT_USER` | your ssh config                                                  |
 
 `gerrit` runs ssh with `BatchMode=yes`, so it never prompts: keys need to be in your ssh agent
 or have no passphrase, and the server's host key must already be known.
+
+## Usage
+
+```sh
+gerrit project list --prefix tools/          # projects
+gerrit change list --owner self              # your open changes
+gerrit change list --reviewer self -A        # changes you review, in every project
+gerrit change list --status merged -n 10     # recently merged
+gerrit change view 12345                     # status, votes, files, latest comments
+gerrit group list --member alice             # groups alice belongs to
+gerrit group members "Release Team"
+```
+
+Inside a git repository cloned from the configured server, `change list` shows only that
+project's changes; pass `--project` or `--all-projects` (`-A`) to change that. Extra
+arguments to `change list` are passed to Gerrit as search operators, e.g.
+`gerrit change list is:wip`.
+
+The list, view and `config show` commands take `--json` for scripting, e.g.
+`gerrit project list --json | jq -r '.[].name'`.
 
 Full reference: [docs/commands/gerrit.md](docs/commands/gerrit.md).
 
@@ -55,7 +88,10 @@ gerrit-cli/
 ├── cmd/gerrit/                  # Entry point
 ├── internal/
 │   ├── cli/                     # Cobra commands
-│   ├── gerrit/                  # Client interface commands use, plus a test fake
+│   ├── config/                  # Config file
+│   ├── gerrit/                  # Gerrit commands and their results, plus a test fake
+│   ├── gitrepo/                 # Finds the Gerrit project of the current git repo
+│   ├── output/                  # Tables and JSON
 │   └── sshexec/                 # Client that runs the system ssh binary
 ├── docs/
 │   ├── commands/                # Generated command reference
