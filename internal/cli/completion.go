@@ -90,25 +90,53 @@ func (st *state) connectionArgs() []string {
 // projectOf names the project whose branches to offer.
 func (st *state) complete(kind completion.Kind, projectOf func(*cobra.Command) string) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, _ []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		// Completion skips the persistent pre-run, so settle the settings here.
-		st.resolve(cmd)
-		project := ""
-		if kind == completion.Branches {
-			if project = projectOf(cmd); project == "" {
-				return nil, cobra.ShellCompDirectiveNoFileComp
-			}
-		}
-		src, err := st.completionSource()
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		items, err := src.Items(cmd.Context(), kind, project)
-		if err != nil {
-			cobra.CompDebugln(err.Error(), true)
+		items, ok := st.completionItems(cmd, kind, projectOf)
+		if !ok {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 		return completion.Matches(items, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
+}
+
+// completePaths is complete for names with folders: it offers one folder level at a time.
+func (st *state) completePaths(kind completion.Kind) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, _ []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		items, ok := st.completionItems(cmd, kind, nil)
+		if !ok {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		values, folders := completion.PathMatches(items, toComplete)
+		if folders {
+			return values, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
+		}
+		return values, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+// completionItems returns the values of kind to complete from.
+func (st *state) completionItems(
+	cmd *cobra.Command,
+	kind completion.Kind,
+	projectOf func(*cobra.Command) string,
+) ([]completion.Item, bool) {
+	// Completion skips the persistent pre-run, so settle the settings here.
+	st.resolve(cmd)
+	project := ""
+	if kind == completion.Branches {
+		if project = projectOf(cmd); project == "" {
+			return nil, false
+		}
+	}
+	src, err := st.completionSource()
+	if err != nil {
+		return nil, false
+	}
+	items, err := src.Items(cmd.Context(), kind, project)
+	if err != nil {
+		cobra.CompDebugln(err.Error(), true)
+		return nil, false
+	}
+	return items, true
 }
 
 // offerNothingByDefault makes every argument and flag value without a completion of its own

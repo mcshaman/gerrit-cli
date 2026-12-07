@@ -157,6 +157,7 @@ gerrit completion fish > ~/.config/fish/completions/gerrit.fish
 With hundreds of projects, type the first few letters before pressing Tab: the shell then
 completes straight away instead of offering to list everything. Press Tab again to pick from
 the list with the arrow keys (zsh with oh-my-zsh, or `zstyle ':completion:*' menu select`).
+`project list --prefix` offers project names one folder at a time (`tools/`, then what's in it).
 
 Values come from a cache in `~/.cache/gerrit-cli` (or `$GERRIT_CACHE_DIR`), so completion
 doesn't wait for the server. Fill it once with `gerrit cache refresh`. After that, entries

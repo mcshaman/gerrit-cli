@@ -205,6 +205,32 @@ func Matches(items []Item, prefix string) []string {
 	return out
 }
 
+// PathMatches is Matches for names with folders, such as projects: past what has been typed,
+// each name is offered only up to its next slash, so hundreds of names fold into a few
+// folders to pick from. folders reports whether any value offered ends at a slash; the shell
+// shouldn't add a space after those.
+func PathMatches(items []Item, prefix string) (out []string, folders bool) {
+	lower := strings.ToLower(prefix)
+	seen := map[string]bool{}
+	for _, it := range items {
+		if len(it.Value) < len(prefix) || !strings.HasPrefix(strings.ToLower(it.Value), lower) {
+			continue
+		}
+		value := it.Value
+		if i := strings.Index(value[len(prefix):], "/"); i >= 0 {
+			value = value[:len(prefix)+i+1]
+			folders = true
+		} else if it.Description != "" {
+			value += "\t" + it.Description
+		}
+		if !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return out, folders
+}
+
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(line)
