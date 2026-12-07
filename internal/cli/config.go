@@ -1,0 +1,139 @@
+package cli
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/mcshaman/gerrit-cli/internal/config"
+	"github.com/mcshaman/gerrit-cli/internal/output"
+
+	"github.com/spf13/cobra"
+)
+
+func newConfigCmd(st *state) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "config",
+		Short: "Set up and show connection settings",
+	}
+	cmd.AddCommand(newConfigInitCmd(st), newConfigShowCmd(st))
+	return cmd
+}
+
+func newConfigInitCmd(st *state) *cobra.Command {
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "init",
+		Short: "Write the config file with your Gerrit host, port and user",
+		Long: "Writes the config file (~/.config/gerrit-cli/config.yaml, or $GERRIT_CONFIG).\n" +
+			"Values come from --host, --port and --user; without --host it asks for the host.",
+		Example: "  gerrit config init --host review.example.com\n" +
+			"  gerrit config init --host review --port 0   # ssh config alias decides port and user",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if st.configPath == "" {
+				path, err := st.deps.ConfigPath()
+				if err != nil {
+					return err
+				}
+				st.configPath = path
+			}
+			flags := cmd.Flags()
+			host := st.flags.Host
+			if !flags.Changed("host") {
+				var err error
+				host, err = promptLine(cmd.InOrStdin(), cmd.ErrOrStderr(), "Gerrit SSH host (or ~/.ssh/config alias): ")
+				if err != nil {
+					return err
+				}
+			}
+			if host == "" {
+				return errors.New("no host given: pass --host")
+			}
+			settings := config.Settings{Host: host, User: st.flags.User}
+			if flags.Changed("port") && st.flags.Port != DefaultPort {
+				settings.Port = st.flags.Port
+			}
+			if err := config.Save(st.configPath, settings, force); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Saved %s\nCheck the connection with: gerrit version\n", st.configPath)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&force, "force", false, "replace an existing config file")
+	return cmd
+}
+
+func promptLine(in io.Reader, prompt io.Writer, question string) (string, error) {
+	fmt.Fprint(prompt, question)
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read answer: %w", err)
+	}
+	return strings.TrimSpace(line), nil
+}
+
+type configView struct {
+	Host            string            `json:"host"`
+	Port            int               `json:"port"`
+	User            string            `json:"user"`
+	Sources         map[string]string `json:"sources"`
+	ConfigFile      string            `json:"configFile"`
+	ConfigFileFound bool              `json:"configFileFound"`
+}
+
+func newConfigShowCmd(st *state) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "show",
+		Short: "Show the settings in effect and where each one comes from",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if st.err != nil {
+				return st.err
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				return output.JSON(out, configView{
+					Host: st.opts.Host, Port: st.opts.Port, User: st.opts.User, Sources: st.sources,
+					ConfigFile: st.configPath, ConfigFileFound: st.configFound,
+				})
+			}
+			user := st.opts.User
+			if user == "" {
+				user = "(not set: ssh config decides)"
+			}
+			port := strconv.Itoa(st.opts.Port)
+			if st.opts.Port == 0 {
+				port = "0 (ssh config decides)"
+			}
+			rows := [][]string{
+				{"host", orNotSet(st.opts.Host), st.sources["host"]},
+				{"port", port, st.sources["port"]},
+				{"user", user, st.sources["user"]},
+			}
+			if err := output.Table(out, []string{"SETTING", "VALUE", "SOURCE"}, rows); err != nil {
+				return err
+			}
+			note := ""
+			if !st.configFound {
+				note = " (not created yet: run `gerrit config init`)"
+			}
+			fmt.Fprintf(out, "\nConfig file: %s%s\n", st.configPath, note)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	return cmd
+}
+
+func orNotSet(s string) string {
+	if s == "" {
+		return "(not set)"
+	}
+	return s
+}

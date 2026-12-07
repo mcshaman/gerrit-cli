@@ -2,107 +2,185 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mcshaman/gerrit-cli/internal/cli"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit/gerrittest"
+	"github.com/mcshaman/gerrit-cli/internal/golden"
 )
 
-// run executes the command tree against fake and returns stdout and the error. It also
-// returns the options the client was built with, so tests can check flag and env handling.
-func run(t *testing.T, fake *gerrittest.Fake, args ...string) (string, *cli.Options, error) {
+// env is a sandbox for running the command tree: a fake server, a config file in a temp
+// directory, a fake git remote and no GERRIT_* variables from the real environment.
+type env struct {
+	fake       *gerrittest.Fake
+	configPath string
+	remote     string // origin URL of the "current repository"; empty means not in a repo
+	stdin      string
+}
+
+type result struct {
+	stdout, stderr string
+	opts           *cli.Options // nil when no client was built
+	err            error
+}
+
+func newEnv(t *testing.T) *env {
 	t.Helper()
-	var used *cli.Options
-	deps := cli.Deps{NewClient: func(o cli.Options) gerrit.Client {
-		used = &o
-		return fake
-	}}
+	for _, name := range []string{"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER"} {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &env{fake: gerrittest.New(), configPath: filepath.Join(t.TempDir(), "config.yaml")}
+}
+
+func (e *env) writeConfig(t *testing.T, content string) {
+	t.Helper()
+	if err := os.WriteFile(e.configPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) run(t *testing.T, args ...string) result {
+	t.Helper()
+	var res result
+	deps := cli.Deps{
+		NewClient: func(o cli.Options) gerrit.Client {
+			res.opts = &o
+			return e.fake
+		},
+		ConfigPath: func() (string, error) { return e.configPath, nil },
+		GitRemoteURL: func(_ context.Context, _ string) (string, error) {
+			if e.remote == "" {
+				return "", errors.New("not a git repository")
+			}
+			return e.remote, nil
+		},
+		Location: time.UTC,
+	}
 	root := cli.NewRootCmd(deps)
-	var out bytes.Buffer
-	root.SetOut(&out)
-	root.SetErr(&out)
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetIn(strings.NewReader(e.stdin))
 	root.SetArgs(args)
-	err := root.ExecuteContext(t.Context())
-	return out.String(), used, err
+	res.err = root.ExecuteContext(t.Context())
+	res.stdout, res.stderr = stdout.String(), stderr.String()
+	return res
+}
+
+// mustRun runs args, fails the test on an error and compares stdout with a golden file.
+func (e *env) mustRun(t *testing.T, goldenName string, args ...string) result {
+	t.Helper()
+	res := e.run(t, args...)
+	if res.err != nil {
+		t.Fatalf("%s: error = %v (stderr %q)", strings.Join(args, " "), res.err, res.stderr)
+	}
+	if goldenName != "" {
+		golden.Assert(t, goldenName, []byte(res.stdout))
+	}
+	return res
 }
 
 func TestVersionClientOnly(t *testing.T) {
-	fake := gerrittest.New()
-	out, _, err := run(t, fake, "version", "--client", "--host", "review")
-	if err != nil {
-		t.Fatalf("version --client error = %v", err)
+	e := newEnv(t)
+	res := e.mustRun(t, "", "version", "--client", "--host", "review")
+	if !strings.HasPrefix(res.stdout, "gerrit-cli ") || strings.Contains(res.stdout, "server:") {
+		t.Fatalf("version --client output = %q, want only the CLI version", res.stdout)
 	}
-	if !strings.HasPrefix(out, "gerrit-cli ") || strings.Contains(out, "server:") {
-		t.Fatalf("version --client output = %q, want only the CLI version", out)
-	}
-	if len(fake.Calls()) != 0 {
-		t.Fatalf("version --client contacted the server: %q", fake.Calls())
+	if len(e.fake.Calls()) != 0 {
+		t.Fatalf("version --client contacted the server: %q", e.fake.Calls())
 	}
 }
 
+func TestVersionClientOnlyIgnoresBadConfig(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "hots: typo\n")
+	e.mustRun(t, "", "version", "--client")
+}
+
 func TestVersionWithoutHost(t *testing.T) {
-	t.Setenv("GERRIT_HOST", "")
-	out, _, err := run(t, gerrittest.New(), "version")
-	if err != nil {
-		t.Fatalf("version error = %v", err)
-	}
-	if !strings.Contains(out, "server: not configured") {
-		t.Fatalf("version output = %q, want it to say the server is not configured", out)
+	e := newEnv(t)
+	res := e.mustRun(t, "", "version")
+	if !strings.Contains(res.stdout, "server: not configured") {
+		t.Fatalf("version output = %q, want it to say the server is not configured", res.stdout)
 	}
 }
 
 func TestVersionWithServer(t *testing.T) {
-	fake := gerrittest.New().Reply("gerrit version 3.14.6\n", "version")
-	out, opts, err := run(t, fake, "version", "--host", "review", "--user", "alice", "--port", "2222")
-	if err != nil {
-		t.Fatalf("version error = %v", err)
+	e := newEnv(t)
+	e.fake.Reply("gerrit version 3.14.6\n", "version")
+	res := e.mustRun(t, "", "version", "--host", "review", "--user", "alice", "--port", "2222")
+	if !strings.Contains(res.stdout, "server: Gerrit 3.14.6 at review\n") {
+		t.Fatalf("version output = %q, want the server version", res.stdout)
 	}
-	if !strings.Contains(out, "server: Gerrit 3.14.6 at review\n") {
-		t.Fatalf("version output = %q, want the server version", out)
-	}
-	want := cli.Options{Host: "review", User: "alice", Port: 2222}
-	if *opts != want {
-		t.Fatalf("client options = %+v, want %+v", *opts, want)
+	if want := (cli.Options{Host: "review", User: "alice", Port: 2222}); *res.opts != want {
+		t.Fatalf("client options = %+v, want %+v", *res.opts, want)
 	}
 }
 
 func TestVersionServerError(t *testing.T) {
-	fake := gerrittest.New().Fail(errors.New("Permission denied (publickey)"), "version")
-	if _, _, err := run(t, fake, "version", "--host", "review"); err == nil {
+	e := newEnv(t)
+	e.fake.Fail(errors.New("Permission denied (publickey)"), "version")
+	if res := e.run(t, "version", "--host", "review"); res.err == nil {
 		t.Fatal("version error = nil, want the server error")
 	}
 }
 
-func TestEnvironment(t *testing.T) {
+func TestSettingsPrecedence(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply("gerrit version 3.14.6", "version")
+	e.writeConfig(t, "host: file-host\nport: 2222\nuser: file-user\n")
+
+	res := e.mustRun(t, "", "version")
+	if want := (cli.Options{Host: "file-host", User: "file-user", Port: 2222}); *res.opts != want {
+		t.Fatalf("config file: options = %+v, want %+v", *res.opts, want)
+	}
+
 	t.Setenv("GERRIT_HOST", "env-host")
 	t.Setenv("GERRIT_USER", "env-user")
 	t.Setenv("GERRIT_PORT", "0")
-	fake := gerrittest.New().Reply("gerrit version 3.14.6", "version")
-
-	_, opts, err := run(t, fake, "version")
-	if err != nil {
-		t.Fatalf("version error = %v", err)
-	}
-	if want := (cli.Options{Host: "env-host", User: "env-user", Port: 0}); *opts != want {
-		t.Fatalf("client options = %+v, want %+v", *opts, want)
+	res = e.mustRun(t, "", "version")
+	if want := (cli.Options{Host: "env-host", User: "env-user", Port: 0}); *res.opts != want {
+		t.Fatalf("env should beat the config file: options = %+v, want %+v", *res.opts, want)
 	}
 
-	_, opts, err = run(t, fake, "version", "--host", "flag-host", "--user", "flag-user", "--port", "29418")
-	if err != nil {
-		t.Fatalf("version error = %v", err)
-	}
-	if want := (cli.Options{Host: "flag-host", User: "flag-user", Port: cli.DefaultPort}); *opts != want {
-		t.Fatalf("flags should beat env: options = %+v, want %+v", *opts, want)
+	res = e.mustRun(t, "", "version", "--host", "flag-host", "--user", "flag-user", "--port", "29418")
+	if want := (cli.Options{Host: "flag-host", User: "flag-user", Port: cli.DefaultPort}); *res.opts != want {
+		t.Fatalf("flags should beat env: options = %+v, want %+v", *res.opts, want)
 	}
 }
 
 func TestBadPortEnvironment(t *testing.T) {
+	e := newEnv(t)
 	t.Setenv("GERRIT_PORT", "ssh")
-	if _, _, err := run(t, gerrittest.New(), "version"); err == nil || !strings.Contains(err.Error(), "GERRIT_PORT") {
-		t.Fatalf("version error = %v, want one about GERRIT_PORT", err)
+	if res := e.run(t, "version"); res.err == nil || !strings.Contains(res.err.Error(), "GERRIT_PORT") {
+		t.Fatalf("version error = %v, want one about GERRIT_PORT", res.err)
+	}
+}
+
+func TestBadConfigFile(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "hots: typo\n")
+	res := e.run(t, "project", "list")
+	if res.err == nil || !strings.Contains(res.err.Error(), e.configPath) {
+		t.Fatalf("project list error = %v, want one naming the config file", res.err)
+	}
+}
+
+func TestNoHost(t *testing.T) {
+	e := newEnv(t)
+	res := e.run(t, "project", "list")
+	if res.err == nil || !strings.Contains(res.err.Error(), "gerrit config init") {
+		t.Fatalf("project list error = %v, want a hint to run gerrit config init", res.err)
 	}
 }
 

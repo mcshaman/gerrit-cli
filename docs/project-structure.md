@@ -37,12 +37,27 @@ gerrit-cli/
 │   ├── buildinfo/
 │   │   └── buildinfo.go         # CLI version: release ldflags, else Go's embedded VCS data
 │   ├── cli/
-│   │   ├── root.go              # Root command, connection flags, GERRIT_* env vars, Execute
+│   │   ├── change.go            # gerrit change list|view
+│   │   ├── config.go            # gerrit config init|show
+│   │   ├── group.go             # gerrit group list|members
+│   │   ├── project.go           # gerrit project list
+│   │   ├── root.go              # Root command, settings from config file, env and flags, Execute
 │   │   └── version.go           # gerrit version
+│   ├── config/
+│   │   └── config.go            # Config file location, loading and saving
 │   ├── gerrit/
+│   │   ├── changes.go           # Change queries and search operators
 │   │   ├── client.go            # Client interface every command uses; ServerVersion
+│   │   ├── groups.go            # ls-groups, ls-members
+│   │   ├── projects.go          # ls-projects
 │   │   └── gerrittest/
 │   │       └── fake.go          # Scripted Client for tests; fails on unscripted commands
+│   ├── gitrepo/
+│   │   └── gitrepo.go           # origin remote URL of the current repo, parsed to host and project
+│   ├── golden/
+│   │   └── golden.go            # Golden-file assertions for tests (-update rewrites them)
+│   ├── output/
+│   │   └── output.go            # Aligned tables, JSON, timestamps
 │   ├── sshexec/
 │   │   └── sshexec.go           # Client that runs the system ssh binary; argument quoting
 │   └── tools/

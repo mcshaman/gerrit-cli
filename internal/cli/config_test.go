@@ -1,0 +1,86 @@
+package cli_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestConfigInitFromFlags(t *testing.T) {
+	e := newEnv(t)
+	res := e.mustRun(t, "", "config", "init", "--host", "review.example.com", "--port", "2222", "--user", "alice")
+	if !strings.Contains(res.stdout, "Saved "+e.configPath) {
+		t.Fatalf("config init output = %q, want the saved path", res.stdout)
+	}
+	got, err := os.ReadFile(e.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "host: review.example.com\nport: 2222\nuser: alice\n"; string(got) != want {
+		t.Fatalf("config file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigInitPromptsForHost(t *testing.T) {
+	e := newEnv(t)
+	e.stdin = "  review.example.com \n"
+	res := e.mustRun(t, "", "config", "init")
+	if !strings.Contains(res.stderr, "Gerrit SSH host") {
+		t.Fatalf("config init stderr = %q, want a prompt", res.stderr)
+	}
+	got, err := os.ReadFile(e.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "host: review.example.com\n"; string(got) != want {
+		t.Fatalf("config file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigInitErrors(t *testing.T) {
+	e := newEnv(t)
+	if res := e.run(t, "config", "init"); res.err == nil || !strings.Contains(res.err.Error(), "--host") {
+		t.Fatalf("config init with no answer: error = %v, want one about --host", res.err)
+	}
+
+	e.writeConfig(t, "host: old\n")
+	if res := e.run(t, "config", "init", "--host", "new"); res.err == nil || !strings.Contains(res.err.Error(), "--force") {
+		t.Fatalf("config init over a file: error = %v, want one about --force", res.err)
+	}
+	e.mustRun(t, "", "config", "init", "--host", "new", "--force")
+}
+
+func TestConfigInitReplacesBrokenFile(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "hots: typo\n")
+	e.mustRun(t, "", "config", "init", "--host", "new", "--force")
+}
+
+func TestConfigShow(t *testing.T) {
+	e := newEnv(t)
+	e.configPath = "/home/alice/.config/gerrit-cli/config.yaml"
+	e.mustRun(t, "config_show_empty", "config", "show")
+}
+
+func TestConfigShowSources(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "host: review.example.com\nport: 2222\n")
+	t.Setenv("GERRIT_USER", "alice")
+	res := e.mustRun(t, "", "config", "show", "--port", "29418")
+	for _, want := range []string{
+		"host     review.example.com  config file",
+		"port     29418               flag --port",
+		"user     alice               env GERRIT_USER",
+		"Config file: " + e.configPath + "\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("config show output = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+}
+
+func TestConfigShowJSON(t *testing.T) {
+	e := newEnv(t)
+	e.configPath = "/home/alice/.config/gerrit-cli/config.yaml"
+	e.mustRun(t, "config_show_json", "config", "show", "--json", "--host", "review.example.com", "--port", "0")
+}

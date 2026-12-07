@@ -1,0 +1,79 @@
+// Package config reads and writes the user's config file
+// ($XDG_CONFIG_HOME/gerrit-cli/config.yaml, usually ~/.config/gerrit-cli/config.yaml).
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+)
+
+// ErrExists is returned by Save when the file exists and overwriting wasn't allowed.
+var ErrExists = errors.New("config file already exists")
+
+// Settings are the values a config file can hold. Zero values mean "not set".
+type Settings struct {
+	Host string `yaml:"host,omitempty"`
+	Port int    `yaml:"port,omitempty"`
+	User string `yaml:"user,omitempty"`
+}
+
+// DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise
+// gerrit-cli/config.yaml in the user's config directory.
+func DefaultPath() (string, error) {
+	if p := os.Getenv("GERRIT_CONFIG"); p != "" {
+		return p, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("find the config directory: %w", err)
+	}
+	return filepath.Join(dir, "gerrit-cli", "config.yaml"), nil
+}
+
+// Load reads the config file at path. A missing file is not an error: found is false and
+// the settings are empty.
+func Load(path string) (s Settings, found bool, err error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the path is the user's own config file
+	if errors.Is(err, os.ErrNotExist) {
+		return Settings{}, false, nil
+	}
+	if err != nil {
+		return Settings{}, false, fmt.Errorf("read config: %w", err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+		return Settings{}, true, fmt.Errorf("read config %s: %w", path, err)
+	}
+	if s.Port < 0 || s.Port > 65535 {
+		return Settings{}, true, fmt.Errorf("read config %s: port %d is not a port number", path, s.Port)
+	}
+	return s, true, nil
+}
+
+// Save writes s to path, creating the directory. It refuses to replace an existing file
+// unless overwrite is true.
+func Save(path string, s Settings, overwrite bool) error {
+	if !overwrite {
+		if _, err := os.Stat(path); err == nil {
+			return fmt.Errorf("%w: %s (use --force to replace it)", ErrExists, path)
+		}
+	}
+	data, err := yaml.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
+}

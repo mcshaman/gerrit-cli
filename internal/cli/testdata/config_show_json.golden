@@ -1,0 +1,12 @@
+{
+  "host": "review.example.com",
+  "port": 0,
+  "user": "",
+  "sources": {
+    "host": "flag --host",
+    "port": "flag --port",
+    "user": "not set"
+  },
+  "configFile": "/home/alice/.config/gerrit-cli/config.yaml",
+  "configFileFound": false
+}

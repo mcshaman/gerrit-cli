@@ -1,0 +1,34 @@
+[
+  {
+    "number": 101,
+    "id": "I0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+    "project": "tools/cli",
+    "branch": "main",
+    "subject": "Add a progress bar",
+    "owner": {
+      "name": "Alice Example",
+      "email": "alice@example.com",
+      "username": "alice"
+    },
+    "url": "https://review.example.com/c/tools/cli/+/101",
+    "status": "NEW",
+    "open": true,
+    "createdOn": 1764900000,
+    "lastUpdated": 1765000000
+  },
+  {
+    "number": 98,
+    "id": "I1a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+    "project": "web/frontend",
+    "branch": "release-2",
+    "subject": "Fix the login redirect",
+    "owner": {
+      "username": "bob"
+    },
+    "url": "https://review.example.com/c/web/frontend/+/98",
+    "status": "NEW",
+    "open": true,
+    "createdOn": 1764800000,
+    "lastUpdated": 1764950000
+  }
+]

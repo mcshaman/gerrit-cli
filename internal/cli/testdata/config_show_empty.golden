@@ -1,0 +1,6 @@
+SETTING  VALUE                          SOURCE
+host     (not set)                      not set
+port     29418                          default
+user     (not set: ssh config decides)  not set
+
+Config file: /home/alice/.config/gerrit-cli/config.yaml (not created yet: run `gerrit config init`)
