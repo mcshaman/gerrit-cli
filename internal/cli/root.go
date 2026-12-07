@@ -4,12 +4,16 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strconv"
+	"time"
 
+	"github.com/mcshaman/gerrit-cli/internal/config"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
 	"github.com/mcshaman/gerrit-cli/internal/sshexec"
 
 	"github.com/spf13/cobra"
@@ -17,6 +21,8 @@ import (
 
 // DefaultPort is Gerrit's standard SSH port.
 const DefaultPort = 29418
+
+var errNoHost = errors.New("no Gerrit host configured: run `gerrit config init`, pass --host or set GERRIT_HOST")
 
 // Options are the connection settings shared by every command.
 type Options struct {
@@ -27,15 +33,21 @@ type Options struct {
 
 // Deps holds what commands need from the outside world, so tests can replace it.
 type Deps struct {
-	NewClient func(Options) gerrit.Client
+	NewClient    func(Options) gerrit.Client
+	ConfigPath   func() (string, error)
+	GitRemoteURL func(ctx context.Context, remote string) (string, error)
+	Location     *time.Location
 }
 
-// DefaultDeps connects to Gerrit through the system ssh binary.
+// DefaultDeps connects through the system ssh binary and reads the user's config file.
 func DefaultDeps() Deps {
 	return Deps{
 		NewClient: func(o Options) gerrit.Client {
 			return &sshexec.Client{Host: o.Host, Port: o.Port, User: o.User}
 		},
+		ConfigPath:   config.DefaultPath,
+		GitRemoteURL: gitrepo.RemoteURL,
+		Location:     time.Local,
 	}
 }
 
@@ -52,49 +64,132 @@ func Execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// state is shared by every command: the resolved settings and where each came from.
+type state struct {
+	deps        Deps
+	flags       Options
+	opts        Options
+	sources     map[string]string
+	configPath  string
+	configFound bool
+	err         error // a config file or env problem, reported by commands that need settings
+}
+
 // NewRootCmd builds the full command tree.
 func NewRootCmd(deps Deps) *cobra.Command {
-	opts := &Options{}
+	st := &state{deps: deps}
 	root := &cobra.Command{
 		Use:   "gerrit",
 		Short: "Work with Gerrit code review from the command line",
 		Long: "gerrit wraps Gerrit's SSH commands in friendly subcommands.\n\n" +
 			"It connects with your own ssh setup (keys, agent, ~/.ssh/config), so anything\n" +
-			"that works with `ssh -p 29418 <host> gerrit …` works here.",
+			"that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from\n" +
+			"flags, then GERRIT_* environment variables, then the config file\n" +
+			"(see `gerrit config init`).",
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		DisableAutoGenTag: true,
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			return applyEnv(cmd, opts)
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			st.resolve(cmd)
 		},
 	}
 
 	f := root.PersistentFlags()
-	f.StringVar(&opts.Host, "host", "", "Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)")
-	f.IntVar(&opts.Port, "port", DefaultPort, "Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT)")
-	f.StringVar(&opts.User, "user", "", "Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)")
+	f.StringVar(&st.flags.Host, "host", "", "Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)")
+	f.IntVar(&st.flags.Port, "port", DefaultPort, "Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT)")
+	f.StringVar(&st.flags.User, "user", "", "Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)")
 
-	root.AddCommand(newVersionCmd(opts, deps))
+	root.AddCommand(
+		newVersionCmd(st),
+		newConfigCmd(st),
+		newProjectCmd(st),
+		newChangeCmd(st),
+		newGroupCmd(st),
+	)
 	return root
 }
 
-// applyEnv fills options from GERRIT_* environment variables where no flag was given.
-// Defaults stay out of the flag definitions so help text and generated docs never depend
-// on the environment they were produced in.
-func applyEnv(cmd *cobra.Command, opts *Options) error {
+// resolve merges the settings: default, then config file, then environment, then flags.
+func (st *state) resolve(cmd *cobra.Command) {
+	st.opts = Options{Port: DefaultPort}
+	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set"}
+	st.err = st.loadConfig()
+	if st.err == nil {
+		st.err = st.applyEnv()
+	}
 	flags := cmd.Flags()
-	if v, ok := os.LookupEnv("GERRIT_HOST"); ok && !flags.Changed("host") {
-		opts.Host = v
+	if flags.Changed("host") {
+		st.opts.Host, st.sources["host"] = st.flags.Host, "flag --host"
 	}
-	if v, ok := os.LookupEnv("GERRIT_USER"); ok && !flags.Changed("user") {
-		opts.User = v
+	if flags.Changed("port") {
+		st.opts.Port, st.sources["port"] = st.flags.Port, "flag --port"
 	}
-	if v, ok := os.LookupEnv("GERRIT_PORT"); ok && !flags.Changed("port") {
+	if flags.Changed("user") {
+		st.opts.User, st.sources["user"] = st.flags.User, "flag --user"
+	}
+}
+
+func (st *state) loadConfig() error {
+	path, err := st.deps.ConfigPath()
+	if err != nil {
+		return err
+	}
+	st.configPath = path
+	file, found, err := config.Load(path)
+	st.configFound = found
+	if err != nil {
+		return err
+	}
+	if file.Host != "" {
+		st.opts.Host, st.sources["host"] = file.Host, "config file"
+	}
+	if file.Port != 0 {
+		st.opts.Port, st.sources["port"] = file.Port, "config file"
+	}
+	if file.User != "" {
+		st.opts.User, st.sources["user"] = file.User, "config file"
+	}
+	return nil
+}
+
+func (st *state) applyEnv() error {
+	if v, ok := os.LookupEnv("GERRIT_HOST"); ok {
+		st.opts.Host, st.sources["host"] = v, "env GERRIT_HOST"
+	}
+	if v, ok := os.LookupEnv("GERRIT_USER"); ok {
+		st.opts.User, st.sources["user"] = v, "env GERRIT_USER"
+	}
+	if v, ok := os.LookupEnv("GERRIT_PORT"); ok {
 		port, err := strconv.Atoi(v)
 		if err != nil || port < 0 || port > 65535 {
 			return fmt.Errorf("GERRIT_PORT=%q is not a port number", v)
 		}
-		opts.Port = port
+		st.opts.Port, st.sources["port"] = port, "env GERRIT_PORT"
 	}
 	return nil
+}
+
+// client returns a connection to the configured server.
+func (st *state) client() (gerrit.Client, error) {
+	if st.err != nil {
+		return nil, st.err
+	}
+	if st.opts.Host == "" {
+		return nil, errNoHost
+	}
+	return st.deps.NewClient(st.opts), nil
+}
+
+// repoProject returns the Gerrit project of the git repository in the current directory, or
+// "" when there isn't one or its origin remote points at a different server.
+func (st *state) repoProject(ctx context.Context) string {
+	raw, err := st.deps.GitRemoteURL(ctx, "origin")
+	if err != nil {
+		return ""
+	}
+	remote, ok := gitrepo.ParseRemoteURL(raw)
+	if !ok || !remote.Matches(st.opts.Host, st.opts.Port) {
+		return ""
+	}
+	return remote.Project
 }
