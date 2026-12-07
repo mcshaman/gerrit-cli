@@ -13,9 +13,10 @@ import (
 // every call. An unexpected command returns an error, so a test fails loudly when a
 // command runs something it shouldn't (for example a write command).
 type Fake struct {
-	mu      sync.Mutex
-	replies map[string]reply
-	calls   [][]string
+	mu       sync.Mutex
+	replies  map[string]reply
+	branches map[string][]string
+	calls    [][]string
 }
 
 type reply struct {
@@ -25,7 +26,7 @@ type reply struct {
 
 // New returns a Fake with no scripted replies.
 func New() *Fake {
-	return &Fake{replies: map[string]reply{}}
+	return &Fake{replies: map[string]reply{}, branches: map[string][]string{}}
 }
 
 // Reply makes the command args answer with out.
@@ -54,6 +55,26 @@ func (f *Fake) Run(_ context.Context, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("gerrittest: unexpected command %q", args)
 	}
 	return r.out, r.err
+}
+
+// ReplyBranches makes Branches(project) return names.
+func (f *Fake) ReplyBranches(project string, names ...string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.branches[project] = names
+	return f
+}
+
+// Branches implements gerrit.Client. It is recorded in Calls as "branches <project>".
+func (f *Fake) Branches(_ context.Context, project string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, []string{"branches", project})
+	names, ok := f.branches[project]
+	if !ok {
+		return nil, fmt.Errorf("gerrittest: unexpected branch listing for %q", project)
+	}
+	return slices.Clone(names), nil
 }
 
 // Calls returns every command run so far, in order.

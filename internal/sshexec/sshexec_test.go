@@ -3,6 +3,7 @@ package sshexec_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -115,5 +116,71 @@ func TestRunWithoutHost(t *testing.T) {
 	var c sshexec.Client
 	if _, err := c.Run(t.Context(), "version"); !errors.Is(err, sshexec.ErrNoHost) {
 		t.Fatalf("Run() error = %v, want %v", err, sshexec.ErrNoHost)
+	}
+}
+
+func TestRepoURL(t *testing.T) {
+	tests := []struct {
+		client sshexec.Client
+		want   string
+	}{
+		{sshexec.Client{Host: "review.example.com", Port: 29418, User: "alice"}, "ssh://alice@review.example.com:29418/tools/cli"},
+		{sshexec.Client{Host: "review"}, "ssh://review/tools/cli"},
+	}
+	for _, tt := range tests {
+		if got := tt.client.RepoURL("tools/cli"); got != tt.want {
+			t.Errorf("RepoURL() = %q, want %q", got, tt.want)
+		}
+	}
+}
+
+func TestParseHeads(t *testing.T) {
+	out := "abc\trefs/heads/stable\nabd\trefs/heads/main\nabe\trefs/tags/v1\n\n"
+	if got := sshexec.ParseHeads([]byte(out)); !slices.Equal(got, []string{"main", "stable"}) {
+		t.Fatalf("ParseHeads() = %q, want [main stable]", got)
+	}
+}
+
+// TestBranches runs the real git ls-remote with an "ssh" that serves a local bare repository.
+func TestBranches(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "tools", "cli")
+	for _, args := range [][]string{
+		{"init", "-q", "--bare", "-b", "main", repo},
+		// An identity of its own: CI machines have none configured.
+		{"-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+			"commit-tree", "-m", "x", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"},
+	} {
+		out, err := exec.CommandContext(t.Context(), "git", args...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		if args[0] == "-C" {
+			commit := strings.TrimSpace(string(out))
+			for _, b := range []string{"main", "release/1"} {
+				if err := exec.CommandContext(t.Context(), "git", "-C", repo, "update-ref", "refs/heads/"+b, commit).Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	// git runs: ssh [options] host "git-upload-pack '/tools/cli'". Serve it from root.
+	ssh := fakeSSH(t, `for last; do :; done; eval "$(printf '%s' "$last" | sed "s|'/|'`+root+`/|")"`)
+	c := sshexec.Client{Host: "review", Port: 29418, Binary: ssh}
+
+	got, err := c.Branches(t.Context(), "tools/cli")
+	if err != nil {
+		t.Fatalf("Branches() error = %v", err)
+	}
+	if !slices.Equal(got, []string{"main", "release/1"}) {
+		t.Fatalf("Branches() = %q, want [main release/1]", got)
+	}
+
+	if _, err := c.Branches(t.Context(), "missing"); err == nil {
+		t.Fatal("Branches(missing) error = nil")
+	}
+	var none sshexec.Client
+	if _, err := none.Branches(t.Context(), "x"); !errors.Is(err, sshexec.ErrNoHost) {
+		t.Fatalf("Branches() without host = %v, want %v", err, sshexec.ErrNoHost)
 	}
 }
