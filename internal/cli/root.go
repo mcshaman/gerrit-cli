@@ -225,6 +225,19 @@ func (st *state) repoProject(ctx context.Context) string {
 	return remote.Project
 }
 
+// repoBranch returns the branch the current branch tracks on origin, when the current
+// repository is a clone of the configured server; otherwise "".
+func (st *state) repoBranch(ctx context.Context) string {
+	if st.repoProject(ctx) == "" {
+		return ""
+	}
+	up, err := st.deps.Git.Upstream(ctx)
+	if err != nil || up.Remote != "origin" {
+		return ""
+	}
+	return up.Branch
+}
+
 // openURL opens url with xdg-open, the desktop's handler for web pages.
 func openURL(ctx context.Context, url string) error {
 	cmd := exec.CommandContext(ctx, "xdg-open", url) //nolint:gosec // the URL comes from the Gerrit server
