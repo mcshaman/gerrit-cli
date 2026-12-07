@@ -116,7 +116,7 @@ scripts/ci.sh                  # everything GitHub Actions runs (needs Docker)
 scripts/lint.sh                # or one step: lint.sh, lint_fix.sh, audit.sh, test.sh, build.sh
 ```
 
-Needs Go, bash, `shellcheck`, and Docker for `scripts/snapshot.sh`, `scripts/changelog.sh` and `scripts/release_notes.sh`. Contribution
+Needs Go, bash, `shellcheck`, and Docker for `scripts/snapshot.sh` and `scripts/release_notes.sh`. Contribution
 rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
 
 ```
