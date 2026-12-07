@@ -36,18 +36,25 @@ gerrit-cli/
 ├── internal/
 │   ├── buildinfo/
 │   │   └── buildinfo.go         # CLI version: release ldflags, else Go's embedded VCS data
+│   ├── cache/
+│   │   └── cache.go             # Completion cache files, one directory per server
 │   ├── cli/
+│   │   ├── cachecmd.go          # gerrit cache refresh|clear
 │   │   ├── change.go            # gerrit change list|view
+│   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
 │   │   ├── group.go             # gerrit group list|members
 │   │   ├── project.go           # gerrit project list
 │   │   ├── root.go              # Root command, settings from config file, env and flags, Execute
 │   │   └── version.go           # gerrit version
+│   ├── completion/
+│   │   └── completion.go        # What each kind of completion fetches; cache freshness rules
 │   ├── config/
 │   │   └── config.go            # Config file location, loading and saving
 │   ├── gerrit/
+│   │   ├── accounts.go          # People from recent changes (no account listing over SSH)
 │   │   ├── changes.go           # Change queries and search operators
-│   │   ├── client.go            # Client interface every command uses; ServerVersion
+│   │   ├── client.go            # Client interface every command uses (commands, branches); ServerVersion
 │   │   ├── groups.go            # ls-groups, ls-members
 │   │   ├── projects.go          # ls-projects
 │   │   └── gerrittest/
@@ -59,7 +66,7 @@ gerrit-cli/
 │   ├── output/
 │   │   └── output.go            # Aligned tables, JSON, timestamps
 │   ├── sshexec/
-│   │   └── sshexec.go           # Client that runs the system ssh binary; argument quoting
+│   │   └── sshexec.go           # Client that runs the system ssh binary (git ls-remote for branches); quoting
 │   └── tools/
 │       └── gendocs/
 │           └── main.go          # Writes docs/commands/ (scripts/docs.sh)

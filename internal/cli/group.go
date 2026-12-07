@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/output"
 
@@ -61,6 +62,8 @@ func newGroupListCmd(st *state) *cobra.Command {
 	f.BoolVar(&q.Owned, "owned", false, "only groups you own")
 	f.IntVarP(&q.Limit, "limit", "n", 0, "list at most this many groups (0 for no limit)")
 	f.BoolVar(&asJSON, "json", false, "print JSON")
+	_ = cmd.RegisterFlagCompletionFunc("project", st.complete(completion.Projects, nil))
+	_ = cmd.RegisterFlagCompletionFunc("member", st.complete(completion.Accounts, nil))
 	return cmd
 }
 
@@ -70,10 +73,11 @@ func newGroupMembersCmd(st *state) *cobra.Command {
 		asJSON    bool
 	)
 	cmd := &cobra.Command{
-		Use:     "members <group>",
-		Short:   "List the members of a group",
-		Example: `  gerrit group members "Release Team" --recursive`,
-		Args:    cobra.ExactArgs(1),
+		Use:               "members <group>",
+		Short:             "List the members of a group",
+		Example:           `  gerrit group members "Release Team" --recursive`,
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: st.completeFirstArg(completion.Groups),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {

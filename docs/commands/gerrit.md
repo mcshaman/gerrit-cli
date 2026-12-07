@@ -22,7 +22,9 @@ flags, then GERRIT_* environment variables, then the config file
 
 ### SEE ALSO
 
+* [gerrit cache](gerrit_cache.md)	 - Manage the completion cache
 * [gerrit change](gerrit_change.md)	 - Find and inspect changes
+* [gerrit completion](gerrit_completion.md)	 - Print the shell completion script
 * [gerrit config](gerrit_config.md)	 - Set up and show connection settings
 * [gerrit group](gerrit_group.md)	 - Work with groups of accounts
 * [gerrit project](gerrit_project.md)	 - Work with projects (repositories)

@@ -7,8 +7,8 @@ completion for projects, people, branches and changes.
 It connects with your own ssh setup (keys, agent, `~/.ssh/config`), so if you can push to
 Gerrit over ssh, `gerrit` works with no extra credentials. Linux only.
 
-> **Status:** early development. Read-only commands (projects, changes, groups) work.
-> Completion, reviewing and pushing are planned.
+> **Status:** early development. Read-only commands (projects, changes, groups) and shell
+> completion work. Reviewing and pushing are planned.
 
 ## Install
 
@@ -79,6 +79,35 @@ Every read command takes `--json` for scripting, e.g.
 
 Full reference: [docs/commands/gerrit.md](docs/commands/gerrit.md).
 
+## Shell completion
+
+`gerrit` completes commands and flags, and also project, branch and group names, people
+(`--owner`, `--reviewer`, `--member`) and the numbers of your open changes. Install the script
+for your shell, then open a new shell:
+
+```sh
+# bash (needs the bash-completion package)
+mkdir -p ~/.local/share/bash-completion/completions
+gerrit completion bash > ~/.local/share/bash-completion/completions/gerrit
+
+# zsh: load it from the end of ~/.zshrc, after compinit or oh-my-zsh
+echo 'source <(gerrit completion zsh)' >> ~/.zshrc
+
+# fish
+gerrit completion fish > ~/.config/fish/completions/gerrit.fish
+```
+
+With hundreds of projects, type the first few letters before pressing Tab: the shell then
+completes straight away instead of offering to list everything. Press Tab again to pick from
+the list with the arrow keys (zsh with oh-my-zsh, or `zstyle ':completion:*' menu select`).
+
+Values come from a cache in `~/.cache/gerrit-cli` (or `$GERRIT_CACHE_DIR`), so completion
+doesn't wait for the server. Fill it once with `gerrit cache refresh`. After that, entries
+older than a day (5 minutes for your changes) are refreshed in the background as you complete.
+People are the owners and reviewers of changes from the last 180 days, because Gerrit's SSH
+commands can't list accounts. Branches are read with `git ls-remote`. `gerrit cache clear`
+deletes the cache.
+
 ## Development
 
 ```sh
@@ -94,7 +123,9 @@ rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
 gerrit-cli/
 ├── cmd/gerrit/                  # Entry point
 ├── internal/
+│   ├── cache/                   # Completion cache on disk
 │   ├── cli/                     # Cobra commands
+│   ├── completion/              # Completion values: what to fetch, when to refresh
 │   ├── config/                  # Config file
 │   ├── gerrit/                  # Gerrit commands and their results, plus a test fake
 │   ├── gitrepo/                 # Finds the Gerrit project of the current git repo
