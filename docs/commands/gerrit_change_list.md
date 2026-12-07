@@ -49,5 +49,5 @@ gerrit change list [search operators...] [flags]
 
 ### SEE ALSO
 
-* [gerrit change](gerrit_change.md)	 - Find and inspect changes
+* [gerrit change](gerrit_change.md)	 - Find, inspect and update changes
 

@@ -19,6 +19,9 @@ type Client interface {
 	// Branches returns the names of a project's branches, without "refs/heads/". Gerrit's
 	// SSH commands can't list branches, so this is separate from Run.
 	Branches(ctx context.Context, project string) ([]string, error)
+	// CommandLine returns the command Run would run for args, as a user could paste it
+	// into a shell. Write commands print it for --dry-run.
+	CommandLine(args ...string) string
 }
 
 // ServerVersion returns the server's version, e.g. "3.14.6".
