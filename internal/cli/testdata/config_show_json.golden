@@ -2,9 +2,11 @@
   "host": "review.example.com",
   "port": 0,
   "user": "",
+  "sshCommand": "",
   "sources": {
     "host": "flag --host",
     "port": "flag --port",
+    "ssh_command": "default",
     "user": "not set"
   },
   "configFile": "/home/alice/.config/gerrit-cli/config.yaml",

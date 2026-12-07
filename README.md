@@ -42,17 +42,19 @@ The config file is `~/.config/gerrit-cli/config.yaml` (or `$GERRIT_CONFIG`):
 host: review.example.com
 port: 29418   # optional; 0 leaves it to your ssh config
 user: alice   # optional; defaults to your ssh config
+ssh_command: ssh -i ~/.ssh/gerrit_key   # optional; replaces ssh, like GIT_SSH_COMMAND
 ```
 
 Each setting can also come from an environment variable or a flag. Flags beat environment
 variables, which beat the config file. `gerrit config show` prints the settings in use and
 where each one came from.
 
-| Flag     | Environment   | Default                                                          |
-| -------- | ------------- | ---------------------------------------------------------------- |
-| `--host` | `GERRIT_HOST` | none (required to reach a server); a `~/.ssh/config` alias works |
-| `--port` | `GERRIT_PORT` | `29418`; `0` leaves it to your ssh config                        |
-| `--user` | `GERRIT_USER` | your ssh config                                                  |
+| Flag     | Environment          | Default                                                                    |
+| -------- | -------------------- | -------------------------------------------------------------------------- |
+| `--host` | `GERRIT_HOST`        | none (required to reach a server); a `~/.ssh/config` alias works           |
+| `--port` | `GERRIT_PORT`        | `29418`; `0` leaves it to your ssh config                                  |
+| `--user` | `GERRIT_USER`        | your ssh config                                                            |
+| —        | `GERRIT_SSH_COMMAND` | `ssh`; run by `sh`, so it can hold options (`ssh -F ~/.ssh/gerrit_config`) |
 
 `gerrit` runs ssh with `BatchMode=yes`, so it never prompts: keys need to be in your ssh agent
 or have no passphrase, and the server's host key must already be known.
