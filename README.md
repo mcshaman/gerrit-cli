@@ -160,11 +160,16 @@ the list with the arrow keys (zsh with oh-my-zsh, or `zstyle ':completion:*' men
 `project list --prefix` offers project names one folder at a time (`tools/`, then what's in it).
 
 Values come from a cache in `~/.cache/gerrit-cli` (or `$GERRIT_CACHE_DIR`), so completion
-doesn't wait for the server. Fill it once with `gerrit cache refresh`. After that, entries
-older than a day (5 minutes for your changes) are refreshed in the background as you complete.
-People are the owners and reviewers of changes from the last 180 days, because Gerrit's SSH
-commands can't list accounts. Branches are read with `git ls-remote`. `gerrit cache clear`
-deletes the cache.
+doesn't wait for the server. `gerrit config init` starts filling it in the background, and
+`gerrit cache refresh` fills it by hand. After that, entries older than a day (5 minutes for
+your changes) are refreshed in the background as you complete. Inside a clone, the project's
+branches are fetched ahead of time too. People are the owners and reviewers of changes from
+the last 180 days, because Gerrit's SSH commands can't list accounts. Branches are read with
+`git ls-remote`. `gerrit cache clear` deletes the cache.
+
+Anything not in the cache yet (another project's branches, say) takes a moment to fetch the
+first time. In zsh with oh-my-zsh, set `COMPLETION_WAITING_DOTS="true"` in `~/.zshrc` (before
+oh-my-zsh is loaded) to see a `…` while any completion works.
 
 ## Development
 
@@ -174,6 +179,7 @@ scripts/ci.sh                  # everything GitHub Actions runs (needs Docker)
 scripts/lint.sh                # or one step: lint.sh, lint_fix.sh, audit.sh, test.sh, build.sh
 scripts/itest.sh               # integration tests against a throwaway Gerrit in Docker
 scripts/itest_latest.sh        # the same, plus golden tests, on the newest Gerrit image
+scripts/snapshot.sh            # release archives and .deb packages into dist/, to try out
 ```
 
 To try commands, including write commands, against a Gerrit of your own:

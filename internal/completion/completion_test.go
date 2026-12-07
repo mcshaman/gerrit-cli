@@ -187,3 +187,25 @@ func TestPathMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefetch(t *testing.T) {
+	now := t0
+	fake := gerrittest.New().Reply(projectsJSON, "ls-projects", "--format", "JSON")
+	src, refreshes := newSource(t, fake, &now)
+
+	// Not cached: one background fetch, however often asked.
+	src.Prefetch(completion.Branches, "demo")
+	src.Prefetch(completion.Branches, "demo")
+	if want := []refresh{{completion.Branches, "demo"}}; !slices.Equal(*refreshes, want) {
+		t.Fatalf("refreshes = %v, want %v", *refreshes, want)
+	}
+	// Cached, even if stale: nothing to do; using the values refreshes them.
+	if _, err := src.Items(t.Context(), completion.Projects, ""); err != nil {
+		t.Fatal(err)
+	}
+	now = t0.Add(48 * time.Hour)
+	src.Prefetch(completion.Projects, "")
+	if len(*refreshes) != 1 || len(fake.Calls()) != 1 {
+		t.Fatalf("refreshes %v, calls %v; want no more of either", *refreshes, fake.Calls())
+	}
+}
