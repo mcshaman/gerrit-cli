@@ -1,0 +1,48 @@
+package gittest_test
+
+import (
+	"errors"
+	"io"
+	"slices"
+	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo/gittest"
+)
+
+func TestFake(t *testing.T) {
+	errBoom := errors.New("boom")
+	fake := gittest.New().Fail(errBoom, "fetch", "origin")
+	fake.Remotes["origin"] = "ssh://review.example.com/demo"
+	fake.Branches["change/1/1"] = "abc"
+
+	if url, err := fake.RemoteURL(t.Context(), "origin"); err != nil || url != "ssh://review.example.com/demo" {
+		t.Errorf("RemoteURL(origin) = %q, %v", url, err)
+	}
+	if _, err := fake.RemoteURL(t.Context(), "other"); err == nil {
+		t.Error("RemoteURL(other) error = nil")
+	}
+	if _, err := fake.Upstream(t.Context()); !errors.Is(err, gitrepo.ErrNoUpstream) {
+		t.Errorf("Upstream() error = %v, want ErrNoUpstream", err)
+	}
+	fake.Tracking = &gitrepo.Upstream{Remote: "origin", Branch: "main"}
+	if up, err := fake.Upstream(t.Context()); err != nil || up.Branch != "main" {
+		t.Errorf("Upstream() = %+v, %v", up, err)
+	}
+	if tip, _ := fake.BranchTip(t.Context(), "change/1/1"); tip != "abc" {
+		t.Errorf("BranchTip() = %q", tip)
+	}
+	if err := fake.Run(t.Context(), io.Discard, io.Discard, "fetch", "origin"); !errors.Is(err, errBoom) {
+		t.Errorf("Run(fetch) error = %v, want %v", err, errBoom)
+	}
+	if err := fake.Run(t.Context(), io.Discard, io.Discard, "switch", "main"); err != nil {
+		t.Errorf("Run(switch) error = %v", err)
+	}
+	want := [][]string{{"fetch", "origin"}, {"switch", "main"}}
+	if got := fake.Calls(); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("Calls() = %q, want %q", got, want)
+	}
+	if got := fake.CommandLine("switch", "a b"); got != "git switch 'a b'" {
+		t.Errorf("CommandLine() = %q", got)
+	}
+}
