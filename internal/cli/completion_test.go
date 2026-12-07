@@ -132,6 +132,21 @@ func TestCompleteProjectPrefix(t *testing.T) {
 	}
 }
 
+func TestCompletePrefetchesRepoBranches(t *testing.T) {
+	e := newEnv(t)
+	e.remote = "ssh://review.example.com:29418/tools/cli"
+	for range 2 {
+		e.complete(t, "change", "list", "--host", "review.example.com", "--owner", "")
+	}
+	want := [][]string{
+		{"--host", "review.example.com", "--port", "29418", "cache", "refresh", "branches", "--project", "tools/cli"},
+		{"--host", "review.example.com", "--port", "29418", "cache", "refresh", "accounts"},
+	}
+	if !slices.EqualFunc(e.refreshes, want, slices.Equal) {
+		t.Fatalf("background refreshes = %q, want %q", e.refreshes, want)
+	}
+}
+
 func TestCompleteWithoutHost(t *testing.T) {
 	e := newEnv(t)
 	if got := e.complete(t, "group", "members", ""); len(got) != 0 {
