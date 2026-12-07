@@ -102,6 +102,11 @@ func NewRootCmd(deps Deps) *cobra.Command {
 			"that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from\n" +
 			"flags, then GERRIT_* environment variables, then the config file\n" +
 			"(see `gerrit config init`).",
+		Example: "  gerrit config init --host review.example.com\n" +
+			"  gerrit change list --reviewer self --all-projects\n" +
+			"  gerrit change view 12345\n" +
+			"  gerrit review 12345 -l Code-Review=+1 -m \"Looks good\"\n" +
+			"  gerrit push --topic login-fix -r alice",
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		DisableAutoGenTag: true,

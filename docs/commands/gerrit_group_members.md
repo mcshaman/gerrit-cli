@@ -9,7 +9,8 @@ gerrit group members <group> [flags]
 ### Examples
 
 ```
-  gerrit group members "Release Team" --recursive
+  gerrit group members "Release Team"
+  gerrit group members "Release Team" --recursive --json
 ```
 
 ### Options

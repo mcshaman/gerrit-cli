@@ -11,6 +11,16 @@ that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from
 flags, then GERRIT_* environment variables, then the config file
 (see `gerrit config init`).
 
+### Examples
+
+```
+  gerrit config init --host review.example.com
+  gerrit change list --reviewer self --all-projects
+  gerrit change view 12345
+  gerrit review 12345 -l Code-Review=+1 -m "Looks good"
+  gerrit push --topic login-fix -r alice
+```
+
 ### Options
 
 ```

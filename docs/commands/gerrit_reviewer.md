@@ -2,6 +2,13 @@
 
 Add or remove a change's reviewers
 
+### Examples
+
+```
+  gerrit reviewer add 12345 alice
+  gerrit reviewer remove 12345 bob
+```
+
 ### Options
 
 ```

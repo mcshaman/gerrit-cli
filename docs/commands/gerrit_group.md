@@ -2,6 +2,13 @@
 
 Work with groups of accounts
 
+### Examples
+
+```
+  gerrit group list --member alice
+  gerrit group members "Release Team"
+```
+
 ### Options
 
 ```
