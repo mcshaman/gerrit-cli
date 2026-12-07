@@ -97,13 +97,21 @@ type Change struct {
 // "status:open" or Term("owner", "Alice Example"). With details, each change includes its
 // current patch set, files, approvals, comments, reviewers and commit message.
 func QueryChanges(ctx context.Context, c Client, terms []string, details bool) ([]Change, error) {
+	var options []string
+	if details {
+		options = detailOptions
+	}
+	return queryChanges(ctx, c, terms, options)
+}
+
+// detailOptions are the query options that fill in a change's details.
+var detailOptions = []string{"--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message"}
+
+func queryChanges(ctx context.Context, c Client, terms, options []string) ([]Change, error) {
 	if len(terms) == 0 {
 		return nil, errors.New("query changes: no search terms")
 	}
-	args := []string{"query", "--format=JSON"}
-	if details {
-		args = append(args, "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message")
-	}
+	args := append([]string{"query", "--format=JSON"}, options...)
 	// "--" ends the options, so a negated term such as "-is:wip" isn't taken for one.
 	args = append(args, "--")
 	args = append(args, terms...)
@@ -150,10 +158,15 @@ func parseQuery(out []byte) ([]Change, error) {
 
 // GetChange returns one change with details. id is a change number or a Change-Id.
 func GetChange(ctx context.Context, c Client, id string) (Change, error) {
+	return findChange(ctx, c, id, detailOptions)
+}
+
+// findChange returns the one change id names, queried with options.
+func findChange(ctx context.Context, c Client, id string, options []string) (Change, error) {
 	if id == "" || strings.ContainsAny(id, " \t\"") {
 		return Change{}, fmt.Errorf("%q is not a change number or Change-Id", id)
 	}
-	changes, err := QueryChanges(ctx, c, []string{"change:" + id}, true)
+	changes, err := queryChanges(ctx, c, []string{"change:" + id}, options)
 	if err != nil {
 		return Change{}, err
 	}

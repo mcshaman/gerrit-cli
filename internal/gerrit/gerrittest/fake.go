@@ -77,6 +77,18 @@ func (f *Fake) Branches(_ context.Context, project string) ([]string, error) {
 	return slices.Clone(names), nil
 }
 
+// CommandLine implements gerrit.Client. It isn't recorded in Calls, since nothing runs.
+func (*Fake) CommandLine(args ...string) string {
+	words := []string{"ssh", "review.example.com", "gerrit"}
+	for _, a := range args {
+		if a == "" || strings.ContainsAny(a, " '\"") {
+			a = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		}
+		words = append(words, a)
+	}
+	return strings.Join(words, " ")
+}
+
 // Calls returns every command run so far, in order.
 func (f *Fake) Calls() [][]string {
 	f.mu.Lock()

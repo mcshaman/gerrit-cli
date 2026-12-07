@@ -198,3 +198,54 @@ func TestRunWithCommandOptions(t *testing.T) {
 		t.Fatalf("Run() output = %q, want %q", out, want)
 	}
 }
+
+func TestCommandLine(t *testing.T) {
+	c := sshexec.Client{Host: "review.example.com", Port: 29418, User: "alice"}
+	got := c.CommandLine("review", "--message", "Looks good", "12,3")
+	want := `ssh -o BatchMode=yes -o ConnectTimeout=10 -p 29418 -l alice -- review.example.com "gerrit review --message 'Looks good' 12,3"`
+	if got != want {
+		t.Fatalf("CommandLine() = %s\nwant              %s", got, want)
+	}
+
+	c = sshexec.Client{Host: "review", Command: "ssh -F ~/.ssh/gerrit_config"}
+	got = c.CommandLine("set-topic", "12")
+	want = `ssh -F ~/.ssh/gerrit_config -o BatchMode=yes -o ConnectTimeout=10 -- review "gerrit set-topic 12"`
+	if got != want {
+		t.Fatalf("CommandLine() with Command = %s\nwant                           %s", got, want)
+	}
+}
+
+// TestCommandLineRuns checks that the printed command, pasted into a shell, sends ssh the
+// same remote command as Run, whatever the arguments hold.
+func TestCommandLineRuns(t *testing.T) {
+	// NUL-separated, so arguments holding newlines survive.
+	script := fakeSSH(t, `printf '%s\0' "$@"`)
+	c := sshexec.Client{Host: "review", Command: sshexec.Quote(script)}
+	for _, message := range []string{
+		"Looks good",
+		`it's "done" for $HOME and \n, isn't it!`,
+		"two\nlines",
+		"",
+	} {
+		args := []string{"review", "--message", message, "12,3"}
+		ran, err := c.Run(t.Context(), args...)
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		pasted, err := exec.CommandContext(t.Context(), "sh", "-c", c.CommandLine(args...)).Output()
+		if err != nil {
+			t.Fatalf("sh -c CommandLine() error = %v", err)
+		}
+		// ssh joins the words after the host with spaces into one remote command.
+		want := strings.Join(afterHost(ran), " ")
+		if got := afterHost(pasted); len(got) != 1 || got[0] != want {
+			t.Errorf("message %q: pasted command sends %q, Run sends %q", message, got, want)
+		}
+	}
+}
+
+// afterHost returns the NUL-separated ssh arguments that follow the host "review".
+func afterHost(out []byte) []string {
+	words := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	return words[slices.Index(words, "review")+1:]
+}
