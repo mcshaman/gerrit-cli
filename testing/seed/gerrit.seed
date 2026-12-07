@@ -31,3 +31,15 @@ POST changes/  {"project":"tools/cli","branch":"main","subject":"Document the fl
 POST changes/  {"project":"sandbox","branch":"main","subject":"Review me"}
 POST changes/  {"project":"sandbox","branch":"main","subject":"Abandon and restore me"}
 POST changes/  {"project":"sandbox","branch":"main","subject":"Submit me"}
+
+# Change 1 gets a second patch set with files, a vote, a comment, reviewers and a hashtag,
+# so the recorded test fixtures (scripts/record_fixtures.sh) have something to show.
+PUT  changes/1/edit/src%2Fprogress%2Fbar.go  {"binary_content":"data:text/plain;base64,cGFja2FnZSBwcm9ncmVzcwoKLy8gQmFyIGRyYXdzIGEgcHJvZ3Jlc3MgYmFyIGZvciBsb25nIGRvd25sb2Fkcy4KdHlwZSBCYXIgc3RydWN0IHsKCVRvdGFsIGludAoJRG9uZSAgaW50Cn0K"}
+PUT  changes/1/edit/README.md  {"binary_content":"data:text/plain;base64,IyBkZW1vCgpTaG93cyBhIHByb2dyZXNzIGJhciB3aGlsZSBsYXJnZSBkb3dubG9hZHMgcnVuLgo="}
+POST changes/1/edit:publish  {"notify":"NONE"}
+POST changes/1/hashtags  {"add":["ux"]}
+POST changes/1/reviewers  {"reviewer":"alice"}
+POST changes/1/reviewers  {"reviewer":"bob"}
+POST changes/1/revisions/current/review  {"labels":{"Code-Review":1},"message":"Looks good.\n\nOne nit: name the type ProgressBar?"}
+POST changes/1/revisions/current/review  {"message":"Could the bar show a percentage too?"}
+POST changes/1/revisions/current/review  {"message":"Done in the next patch set."}

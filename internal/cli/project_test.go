@@ -5,17 +5,19 @@ import (
 	"testing"
 )
 
-const projectsJSON = `{
-  "tools/cli": {"id": "tools%2Fcli", "state": "ACTIVE", "description": "Command-line helpers"},
-  "All-Projects": {"id": "All-Projects", "state": "ACTIVE", "description": "Access inherited by all other projects."},
-  "archive/old-site": {"id": "archive%2Fold-site", "state": "READ_ONLY"},
-  "web/frontend": {"id": "web%2Ffrontend", "state": "ACTIVE", "_more_projects": true}
-}`
-
 func TestProjectList(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(projectsJSON, "ls-projects", "--format", "JSON")
+	e.fake.Reply(fixture(t, "projects.json"), "ls-projects", "--format", "JSON")
 	res := e.mustRun(t, "project_list", "project", "list", "--host", "review")
+	if res.stderr != "" {
+		t.Fatalf("project list stderr = %q, want nothing when every project was listed", res.stderr)
+	}
+}
+
+func TestProjectListMore(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply(fixture(t, "projects_limited.json"), "ls-projects", "--format", "JSON", "--limit", "2")
+	res := e.mustRun(t, "", "project", "list", "--host", "review", "-n", "2")
 	if !strings.Contains(res.stderr, "raise --limit") {
 		t.Fatalf("project list stderr = %q, want a note about more projects", res.stderr)
 	}
@@ -23,14 +25,17 @@ func TestProjectList(t *testing.T) {
 
 func TestProjectListOptions(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(`{"tools/cli": {"id": "tools%2Fcli", "state": "ACTIVE", "description": "Command-line helpers"}}`,
-		"ls-projects", "--format", "JSON", "--prefix", "tools/", "--match", "cli", "--limit", "5", "--description")
-	e.mustRun(t, "project_list_description", "project", "ls", "--host", "review", "-p", "tools/", "-m", "cli", "-n", "5", "-d")
+	e.fake.Reply(fixture(t, "projects_description.json"),
+		"ls-projects", "--format", "JSON", "--prefix", "tools/", "--description")
+	e.mustRun(t, "project_list_description", "project", "ls", "--host", "review", "-p", "tools/", "-d")
+
+	e.fake.Reply("{}", "ls-projects", "--format", "JSON", "--match", "cli", "--limit", "5")
+	e.mustRun(t, "", "project", "ls", "--host", "review", "-m", "cli", "-n", "5")
 }
 
 func TestProjectListJSON(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(projectsJSON, "ls-projects", "--format", "JSON")
+	e.fake.Reply(fixture(t, "projects.json"), "ls-projects", "--format", "JSON")
 	e.mustRun(t, "project_list_json", "project", "list", "--host", "review", "--json")
 }
 
