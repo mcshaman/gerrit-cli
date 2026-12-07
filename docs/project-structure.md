@@ -79,10 +79,12 @@ gerrit-cli/
 │   │   ├── git_test.go          # Integration tests of push and checkout in clones of the sandbox project
 │   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
 │   │   ├── record_test.go       # Records internal/cli/testdata/gerrit/ (scripts/record_fixtures.sh)
+│   │   ├── ssh_test.go          # Integration tests of the explained ssh failures, with broken ssh configs
 │   │   └── write_test.go        # Integration tests of the write commands, on the seeded sandbox project
 │   ├── output/
 │   │   └── output.go            # Aligned tables, JSON, timestamps
 │   ├── sshexec/
+│   │   ├── explain.go           # Turns common ssh failures into what went wrong and what to do
 │   │   └── sshexec.go           # Client that runs the system ssh binary (git ls-remote for branches); quoting
 │   └── tools/
 │       └── gendocs/

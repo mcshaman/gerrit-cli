@@ -60,6 +60,9 @@ where each one came from.
 `gerrit` runs ssh with `BatchMode=yes`, so it never prompts: keys need to be in your ssh agent
 or have no passphrase, and the server's host key must already be known.
 
+When ssh fails for a common reason (key not accepted, unknown or changed host key, host not
+found, wrong port), `gerrit` says what went wrong and what to do, followed by ssh's own message.
+
 ## Usage
 
 ```sh

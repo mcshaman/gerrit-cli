@@ -87,20 +87,121 @@ func TestRun(t *testing.T) {
 	}
 }
 
-func TestRunReportsSSHErrors(t *testing.T) {
-	c := sshexec.Client{
-		Host:    "review",
-		Command: fakeSSH(t, `echo 'Permission denied (publickey).' >&2; exit 255`),
+func TestRunExplainsSSHErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		stderr string
+		want   []string
+	}{
+		{
+			name:   "key not accepted",
+			stderr: "alice@review.example.com: Permission denied (publickey).",
+			want:   []string{"didn't accept your SSH key for user alice", "Settings > SSH Keys", "ssh-add -l"},
+		},
+		{
+			name:   "too many keys",
+			stderr: "Received disconnect from 192.0.2.1 port 29418:2: Too many authentication failures",
+			want:   []string{"offered too many keys", "IdentitiesOnly yes"},
+		},
+		{
+			name:   "unknown host key",
+			stderr: "No ED25519 host key is known for [review.example.com]:29418 and you have requested strict checking.\nHost key verification failed.",
+			want:   []string{"isn't in your known_hosts yet", "`ssh -p 29418 -l alice review.example.com gerrit version`"},
+		},
+		{
+			name: "changed host key",
+			stderr: "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n" +
+				"@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n" +
+				"Host key verification failed.",
+			want: []string{"host key has changed", "Ask your Gerrit admins", "`ssh-keygen -R \"[review.example.com]:29418\"`"},
+		},
+		{
+			name:   "unknown host",
+			stderr: "ssh: Could not resolve hostname review.example.com: Name or service not known",
+			want:   []string{`the host "review.example.com" wasn't found`, "gerrit config show"},
+		},
+		{
+			name:   "refused",
+			stderr: "ssh: connect to host review.example.com port 29418: Connection refused",
+			want:   []string{"nothing accepted the connection on port 29418", "usually 29418"},
+		},
+		{
+			name:   "timed out",
+			stderr: "ssh: connect to host review.example.com port 29418: Connection timed out",
+			want:   []string{"couldn't reach review.example.com", "VPN"},
+		},
+		{
+			name:   "wrong port",
+			stderr: "kex_exchange_identification: Connection closed by remote host\nConnection closed by 192.0.2.1 port 29418",
+			want:   []string{"closed the connection before logging in on port 29418", "wrong port"},
+		},
+		{
+			name:   "silent",
+			stderr: "",
+			want:   []string{"failed without saying why", "`ssh -v -p 29418 -l alice review.example.com gerrit version`"},
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			script := fakeSSH(t, `printf '%b\n' "$MESSAGE" >&2; exit 255`)
+			if tt.stderr == "" {
+				script = fakeSSH(t, "exit 255")
+			}
+			t.Setenv("MESSAGE", tt.stderr)
+			c := sshexec.Client{Host: "review.example.com", Port: 29418, User: "alice"}
+			// Run as if it were ssh: the hints then name plain ssh.
+			_, err := runAs(t, c, script)
+			if err == nil {
+				t.Fatal("Run() error = nil, want an error")
+			}
+			msg := err.Error()
+			if !strings.HasPrefix(msg, "gerrit version on review.example.com: ") {
+				t.Errorf("error = %q, want it to start with what was attempted", msg)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(msg, want) {
+					t.Errorf("error = %q, want it to contain %q", msg, want)
+				}
+			}
+			if lines := strings.Split(tt.stderr, "\n"); tt.stderr != "" && !strings.Contains(msg, "(ssh said: "+lines[len(lines)-1]+")") {
+				t.Errorf("error = %q, want ssh's last line quoted", msg)
+			}
+		})
+	}
+}
 
-	_, err := c.Run(t.Context(), "version")
-	if err == nil {
-		t.Fatal("Run() error = nil, want an error")
+// runAs runs `gerrit version` through c, with script standing in for ssh on PATH.
+func runAs(t *testing.T, c sshexec.Client, script string) ([]byte, error) {
+	t.Helper()
+	dir := filepath.Dir(script)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return c.Run(t.Context(), "version")
+}
+
+func TestRunKeepsGerritErrors(t *testing.T) {
+	// Gerrit's own errors exit 1; even when they mention a permission, they aren't ssh's.
+	c := sshexec.Client{Host: "review", Command: fakeSSH(t, `echo 'fatal: Permission denied: not a member of Release Team' >&2; exit 1`)}
+	_, err := c.Run(t.Context(), "ls-members", "Release Team")
+	want := "gerrit ls-members on review: fatal: Permission denied: not a member of Release Team: exit status 1"
+	if err == nil || err.Error() != want {
+		t.Fatalf("Run() error = %v, want %q", err, want)
 	}
-	for _, want := range []string{"gerrit version", "review", "Permission denied (publickey)."} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("Run() error = %q, want it to contain %q", err, want)
-		}
+}
+
+func TestRunWithBrokenCommand(t *testing.T) {
+	c := sshexec.Client{Host: "review", Command: "no-such-ssh-binary -F x"}
+	_, err := c.Run(t.Context(), "version")
+	if err == nil || !strings.Contains(err.Error(), `the ssh command "no-such-ssh-binary -F x" couldn't be run`) {
+		t.Fatalf("Run() error = %v, want it to blame the ssh command", err)
+	}
+}
+
+func TestRunWithoutSSH(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	c := sshexec.Client{Host: "review"}
+	_, err := c.Run(t.Context(), "version")
+	if err == nil || !strings.Contains(err.Error(), "ssh isn't installed") {
+		t.Fatalf("Run() error = %v, want it to say ssh is missing", err)
 	}
 }
 
