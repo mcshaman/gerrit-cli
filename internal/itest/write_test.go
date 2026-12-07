@@ -1,0 +1,155 @@
+//go:build integration
+
+package itest_test
+
+import (
+	"bytes"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
+)
+
+// sandboxChange returns the number of the seeded sandbox change with subject. Each write
+// test has its own change, so the tests don't depend on each other's order.
+func sandboxChange(t *testing.T, subject string) string {
+	t.Helper()
+	changes := decode[[]struct {
+		Number  int
+		Subject string
+	}](t, gerrit(t, "change", "list", "--project", "sandbox", "--status", "all", "--json"))
+	for _, ch := range changes {
+		if ch.Subject == subject {
+			return strconv.Itoa(ch.Number)
+		}
+	}
+	t.Fatalf("no sandbox change %q in %+v", subject, changes)
+	return ""
+}
+
+// gerritFails runs the CLI with args, expects it to fail and returns its error output.
+func gerritFails(t *testing.T, args ...string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Execute(t.Context(), args, &stdout, &stderr); code == 0 {
+		t.Fatalf("gerrit %s succeeded with %q, want an error", strings.Join(args, " "), stdout.String())
+	}
+	return stderr.String()
+}
+
+// changeState is what the write tests check on a change.
+type changeState struct {
+	Status          string
+	Topic           string
+	AllReviewers    []struct{ Username string }
+	Comments        []struct{ Message string }
+	CurrentPatchSet struct {
+		Approvals []struct{ Type, Value string }
+	}
+}
+
+func viewChange(t *testing.T, number string) changeState {
+	t.Helper()
+	return decode[changeState](t, gerrit(t, "change", "view", number, "--json"))
+}
+
+func TestReview(t *testing.T) {
+	number := sandboxChange(t, "Review me")
+
+	out := gerrit(t, "review", number, "-l", "Code-Review=-1", "--dry-run")
+	if !strings.Contains(out, "gerrit review --label Code-Review=-1 "+number+",1") {
+		t.Errorf("review --dry-run = %q, want the review command", out)
+	}
+	if votes := viewChange(t, number).CurrentPatchSet.Approvals; len(votes) != 0 {
+		t.Fatalf("votes after --dry-run = %+v, want none", votes)
+	}
+
+	message := "Looks good, but 'quoted' words\nand a second line"
+	gerrit(t, "review", number, "-l", "Code-Review=+1", "-m", message)
+	ch := viewChange(t, number)
+	if votes := ch.CurrentPatchSet.Approvals; len(votes) != 1 || votes[0].Type != "Code-Review" || votes[0].Value != "1" {
+		t.Errorf("votes = %+v, want Code-Review +1", votes)
+	}
+	last := ch.Comments[len(ch.Comments)-1].Message
+	if !strings.Contains(last, message) {
+		t.Errorf("last comment = %q, want it to contain %q", last, message)
+	}
+
+	// Gerrit's review command skips unknown labels without an error; the CLI notices.
+	if msg := gerritFails(t, "review", number, "-l", "No-Such-Label=+1"); !strings.Contains(msg, "ignored No-Such-Label=+1") {
+		t.Errorf("review with an unknown label: error %q, want it to name the ignored vote", msg)
+	}
+	// A 0 vote removes the vote, and still counts as applied.
+	gerrit(t, "review", number, "-l", "Code-Review=0")
+	if votes := viewChange(t, number).CurrentPatchSet.Approvals; len(votes) != 0 {
+		t.Errorf("votes after Code-Review=0 = %+v, want none", votes)
+	}
+}
+
+func TestReviewers(t *testing.T) {
+	number := sandboxChange(t, "Review me")
+	reviewers := func() []string {
+		var names []string
+		for _, r := range viewChange(t, number).AllReviewers {
+			names = append(names, r.Username)
+		}
+		return names
+	}
+
+	gerrit(t, "reviewer", "add", number, "alice", "bob")
+	if got := reviewers(); !slices.Contains(got, "alice") || !slices.Contains(got, "bob") {
+		t.Fatalf("reviewers after add = %q, want alice and bob", got)
+	}
+	gerrit(t, "reviewer", "remove", number, "bob")
+	if got := reviewers(); slices.Contains(got, "bob") || !slices.Contains(got, "alice") {
+		t.Fatalf("reviewers after remove = %q, want alice without bob", got)
+	}
+	if msg := gerritFails(t, "reviewer", "add", number, "nobody-by-this-name"); msg == "" {
+		t.Error("adding an unknown reviewer printed no error")
+	}
+}
+
+func TestTopic(t *testing.T) {
+	number := sandboxChange(t, "Review me")
+
+	gerrit(t, "change", "topic", number, "sandbox topic")
+	if topic := viewChange(t, number).Topic; topic != "sandbox topic" {
+		t.Fatalf("topic = %q, want %q", topic, "sandbox topic")
+	}
+	gerrit(t, "change", "topic", number, "--clear")
+	if topic := viewChange(t, number).Topic; topic != "" {
+		t.Fatalf("topic after --clear = %q, want none", topic)
+	}
+}
+
+func TestAbandonAndRestore(t *testing.T) {
+	number := sandboxChange(t, "Abandon and restore me")
+
+	gerrit(t, "change", "abandon", number, "--dry-run")
+	if status := viewChange(t, number).Status; status != "NEW" {
+		t.Fatalf("status after abandon --dry-run = %q, want NEW", status)
+	}
+	gerrit(t, "change", "abandon", number, "-m", "Not needed any more", "--yes")
+	if status := viewChange(t, number).Status; status != "ABANDONED" {
+		t.Fatalf("status after abandon = %q, want ABANDONED", status)
+	}
+	gerritFails(t, "change", "abandon", number, "--yes")
+	gerrit(t, "change", "restore", number)
+	if status := viewChange(t, number).Status; status != "NEW" {
+		t.Fatalf("status after restore = %q, want NEW", status)
+	}
+}
+
+func TestSubmit(t *testing.T) {
+	number := sandboxChange(t, "Submit me")
+
+	// Without a Code-Review +2 the server refuses.
+	gerritFails(t, "change", "submit", number, "--yes")
+	gerrit(t, "review", number, "-l", "Code-Review=+2")
+	gerrit(t, "change", "submit", number, "--yes")
+	if status := viewChange(t, number).Status; status != "MERGED" {
+		t.Fatalf("status after submit = %q, want MERGED", status)
+	}
+}

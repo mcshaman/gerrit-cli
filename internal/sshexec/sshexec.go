@@ -130,6 +130,39 @@ func (c *Client) Args(gerritArgs []string) []string {
 	return args
 }
 
+// CommandLine implements gerrit.Client: the command a user could paste into a shell to run
+// `gerrit <args…>` the way Run does, e.g.
+//
+//	ssh -o BatchMode=yes -o ConnectTimeout=10 -p 29418 -- review.example.com "gerrit review --message 'Looks good' 12,3"
+func (c *Client) CommandLine(args ...string) string {
+	all := c.Args(args)
+	// Args ends with the host, "gerrit" and the Gerrit arguments; ssh joins those
+	// arguments with spaces, so they're shown as one word.
+	local := all[:len(all)-len(args)-1]
+	remote := strings.Join(all[len(local):], " ")
+	command := c.Command
+	if command == "" {
+		command = "ssh"
+	}
+	words := []string{command}
+	for _, a := range local {
+		words = append(words, shellQuote(a))
+	}
+	return strings.Join(append(words, shellQuote(remote)), " ")
+}
+
+// shellQuote makes s a single word for a POSIX shell, preferring double quotes when they
+// need no escapes because they read better around Gerrit's single-quoted words.
+func shellQuote(s string) string {
+	if s != "" && strings.IndexFunc(s, unsafe) < 0 {
+		return s
+	}
+	if !strings.ContainsAny(s, "\"$`\\!") {
+		return `"` + s + `"`
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // Quote makes s a single word for Gerrit's SSH command parser, which splits on spaces and
 // understands POSIX single quotes. Words made only of safe characters are left as they are.
 func Quote(s string) string {

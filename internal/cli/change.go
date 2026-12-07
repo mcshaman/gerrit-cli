@@ -18,9 +18,12 @@ import (
 func newChangeCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "change",
-		Short: "Find and inspect changes",
+		Short: "Find, inspect and update changes",
 	}
-	cmd.AddCommand(newChangeListCmd(st), newChangeViewCmd(st))
+	cmd.AddCommand(newChangeListCmd(st), newChangeViewCmd(st), newChangeTopicCmd(st))
+	for _, a := range changeActions {
+		cmd.AddCommand(newChangeActionCmd(st, a))
+	}
 	return cmd
 }
 

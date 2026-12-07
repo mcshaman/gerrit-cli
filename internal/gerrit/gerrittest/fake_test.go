@@ -45,3 +45,15 @@ func TestFakeBranches(t *testing.T) {
 		t.Fatalf("Calls() = %q, want two branch listings", calls)
 	}
 }
+
+func TestFakeCommandLine(t *testing.T) {
+	fake := gerrittest.New()
+	got := fake.CommandLine("review", "--message", "it's fine", "--label", "Code-Review=+1", "12,3")
+	want := `ssh review.example.com gerrit review --message 'it'\''s fine' --label Code-Review=+1 12,3`
+	if got != want {
+		t.Fatalf("CommandLine() = %s, want %s", got, want)
+	}
+	if calls := fake.Calls(); len(calls) != 0 {
+		t.Fatalf("CommandLine() recorded calls %q, want none", calls)
+	}
+}

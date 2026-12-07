@@ -115,6 +115,8 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		newConfigCmd(st),
 		newProjectCmd(st),
 		newChangeCmd(st),
+		newReviewCmd(st),
+		newReviewerCmd(st),
 		newGroupCmd(st),
 		newCacheCmd(st),
 		newCompletionCmd(),
