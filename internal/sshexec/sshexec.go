@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -16,6 +15,9 @@ import (
 	"strconv"
 	"strings"
 )
+
+// sshBinary is the ssh run when no ssh_command is set.
+const sshBinary = "ssh"
 
 // ErrNoHost is returned when no Gerrit host has been configured.
 var ErrNoHost = errors.New("no Gerrit host configured: pass --host or set GERRIT_HOST")
@@ -37,7 +39,7 @@ func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
 	}
 	// The command and arguments come from the user's own settings; Quote keeps each
 	// Gerrit argument a single word on the server.
-	name, argv := "ssh", c.Args(args)
+	name, argv := sshBinary, c.Args(args)
 	if c.Command != "" {
 		// sh runs the user's command with our arguments appended, as "$@".
 		name, argv = "sh", append([]string{"-c", c.Command + ` "$@"`, "gerrit-ssh"}, argv...)
@@ -51,10 +53,7 @@ func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
 		if len(args) > 0 {
 			name += " " + args[0]
 		}
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("%s on %s: %s: %w", name, c.Host, msg, err)
-		}
-		return nil, fmt.Errorf("%s on %s: %w", name, c.Host, err)
+		return nil, c.failure(name+" on "+c.Host, stderr.String(), err, false)
 	}
 	return stdout.Bytes(), nil
 }
@@ -72,10 +71,7 @@ func (c *Client) Branches(ctx context.Context, project string) ([]string, error)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("list branches of %s on %s: %s: %w", project, c.Host, msg, err)
-		}
-		return nil, fmt.Errorf("list branches of %s on %s: %w", project, c.Host, err)
+		return nil, c.failure("list branches of "+project+" on "+c.Host, stderr.String(), err, true)
 	}
 	return ParseHeads(stdout.Bytes()), nil
 }
@@ -92,13 +88,17 @@ func (c *Client) RepoURL(project string) string {
 	return u.String()
 }
 
+// command is the ssh command the user set, or plain ssh.
+func (c *Client) command() string {
+	if c.Command == "" {
+		return sshBinary
+	}
+	return c.Command
+}
+
 // sshCommand is the ssh git runs: the same command and options as Run.
 func (c *Client) sshCommand() string {
-	command := c.Command
-	if command == "" {
-		command = "ssh"
-	}
-	return command + " -o BatchMode=yes -o ConnectTimeout=10"
+	return c.command() + " -o BatchMode=yes -o ConnectTimeout=10"
 }
 
 // ParseHeads reads `git ls-remote --heads` output and returns the branch names, sorted.
@@ -140,10 +140,7 @@ func (c *Client) CommandLine(args ...string) string {
 	// arguments with spaces, so they're shown as one word.
 	local := all[:len(all)-len(args)-1]
 	remote := strings.Join(all[len(local):], " ")
-	command := c.Command
-	if command == "" {
-		command = "ssh"
-	}
+	command := c.command()
 	words := []string{command}
 	for _, a := range local {
 		words = append(words, shellQuote(a))
