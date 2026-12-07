@@ -2,9 +2,15 @@ package cli_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const groupsForCompletion = "Release Team\tuuid-r\tPeople who cut releases\tAdmins\tuuid-a\ttrue\n" +
@@ -185,4 +191,48 @@ func TestCacheClear(t *testing.T) {
 	if n := len(e.fake.Calls()); n != 2 {
 		t.Fatalf("server calls = %d, want 2 (the cache was cleared)", n)
 	}
+}
+
+// TestNoFileNameCompletion checks that no argument or flag value falls back to the shell's
+// file names, which none of gerrit's commands take: each is either completed or offers
+// nothing.
+func TestNoFileNameCompletion(t *testing.T) {
+	var walk func(*cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
+		if cmd.Hidden || cmd.Name() == "help" {
+			return
+		}
+		path := strings.Fields(cmd.CommandPath())[1:]
+		t.Run(cmd.CommandPath(), func(t *testing.T) {
+			if d := completionDirective(t, append(path, "")...); d&cobra.ShellCompDirectiveNoFileComp == 0 {
+				t.Errorf("arguments: directive %d offers file names", d)
+			}
+			check := func(f *pflag.Flag) {
+				if f.Value.Type() == "bool" {
+					return
+				}
+				if d := completionDirective(t, append(path, "--"+f.Name, "")...); d&cobra.ShellCompDirectiveNoFileComp == 0 {
+					t.Errorf("--%s: directive %d offers file names", f.Name, d)
+				}
+			}
+			cmd.LocalFlags().VisitAll(check)
+			cmd.InheritedFlags().VisitAll(check)
+		})
+	}
+	walk(cli.NewRootCmd(cli.DefaultDeps()))
+}
+
+// completionDirective runs a completion request and returns Cobra's directive for it.
+func completionDirective(t *testing.T, args ...string) cobra.ShellCompDirective {
+	t.Helper()
+	res := newEnv(t).run(t, append([]string{"__complete"}, args...)...)
+	lines := strings.Split(strings.TrimSpace(res.stdout), "\n")
+	d, err := strconv.Atoi(strings.TrimPrefix(lines[len(lines)-1], ":"))
+	if err != nil {
+		t.Fatalf("__complete %q: no directive in %q", args, res.stdout)
+	}
+	return cobra.ShellCompDirective(d)
 }
