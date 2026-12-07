@@ -1,1 +1,1 @@
-ssh review.example.com gerrit review --message 'Needs a test, I'\''d say' --label Code-Review=-1 1,2
+ssh review.example.com gerrit review --project demo --message 'Needs a test, I'\''d say' --label Code-Review=-1 1,2
