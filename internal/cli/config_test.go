@@ -66,14 +66,17 @@ func TestConfigShowSources(t *testing.T) {
 	e := newEnv(t)
 	e.writeConfig(t, "host: review.example.com\nport: 2222\n")
 	t.Setenv("GERRIT_USER", "alice")
+	t.Setenv("GERRIT_SSH_COMMAND", "ssh -F /tmp/gerrit_config")
 	res := e.mustRun(t, "", "config", "show", "--port", "29418")
+	got := strings.Join(strings.Fields(res.stdout), " ") // ignore column widths
 	for _, want := range []string{
-		"host     review.example.com  config file",
-		"port     29418               flag --port",
-		"user     alice               env GERRIT_USER",
-		"Config file: " + e.configPath + "\n",
+		"host review.example.com config file",
+		"port 29418 flag --port",
+		"user alice env GERRIT_USER",
+		"ssh_command ssh -F /tmp/gerrit_config env GERRIT_SSH_COMMAND",
+		"Config file: " + e.configPath,
 	} {
-		if !strings.Contains(res.stdout, want) {
+		if !strings.Contains(got, want) {
 			t.Errorf("config show output = %q, want it to contain %q", res.stdout, want)
 		}
 	}
