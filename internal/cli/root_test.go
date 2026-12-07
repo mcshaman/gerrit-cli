@@ -14,6 +14,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/cli"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit/gerrittest"
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo/gittest"
 	"github.com/mcshaman/gerrit-cli/internal/golden"
 )
 
@@ -23,6 +24,8 @@ type env struct {
 	fake       *gerrittest.Fake
 	configPath string
 	remote     string // origin URL of the "current repository"; empty means not in a repo
+	git        *gittest.Fake
+	opened     []string // URLs opened in the browser
 	stdin      string
 	cacheDir   string
 	now        time.Time
@@ -46,6 +49,7 @@ func newEnv(t *testing.T) *env {
 	dir := t.TempDir()
 	return &env{
 		fake:       gerrittest.New(),
+		git:        gittest.New(),
 		configPath: filepath.Join(dir, "config.yaml"),
 		cacheDir:   filepath.Join(dir, "cache"),
 		now:        time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC),
@@ -68,11 +72,10 @@ func (e *env) run(t *testing.T, args ...string) result {
 			return e.fake
 		},
 		ConfigPath: func() (string, error) { return e.configPath, nil },
-		GitRemoteURL: func(_ context.Context, _ string) (string, error) {
-			if e.remote == "" {
-				return "", errors.New("not a git repository")
-			}
-			return e.remote, nil
+		Git:        e.git,
+		OpenURL: func(_ context.Context, url string) error {
+			e.opened = append(e.opened, url)
+			return nil
 		},
 		Location: time.UTC,
 		CacheDir: func() (string, error) { return e.cacheDir, nil },
@@ -81,6 +84,9 @@ func (e *env) run(t *testing.T, args ...string) result {
 			e.refreshes = append(e.refreshes, args)
 			return nil
 		},
+	}
+	if e.remote != "" {
+		e.git.Remotes["origin"] = e.remote
 	}
 	root := cli.NewRootCmd(deps)
 	var stdout, stderr bytes.Buffer

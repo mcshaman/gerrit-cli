@@ -140,3 +140,19 @@ func TestRunWrite(t *testing.T) {
 		t.Fatalf("RunWrite() error = %v, want it wrapped with what was attempted", err)
 	}
 }
+
+func TestResolveChangeWithPatchSets(t *testing.T) {
+	fake := gerrittest.New().Reply(
+		`{"number":12,"currentPatchSet":{"number":2,"revision":"bbb"},"patchSets":[{"number":1,"revision":"aaa"},{"number":2,"revision":"bbb"}]}`,
+		"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:12")
+	ch, err := gerrit.ResolveChangeWithPatchSets(t.Context(), fake, "12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rev, ok := ch.Revision(1); !ok || rev != "aaa" {
+		t.Errorf("Revision(1) = %q, %v; want aaa", rev, ok)
+	}
+	if rev, ok := ch.Revision(3); ok {
+		t.Errorf("Revision(3) = %q, true; want no such patch set", rev)
+	}
+}

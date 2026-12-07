@@ -1,7 +1,6 @@
 package gitrepo_test
 
 import (
-	"os/exec"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
@@ -46,28 +45,5 @@ func TestMatches(t *testing.T) {
 	https := gitrepo.Remote{Scheme: "https", Host: "review.example.com", Port: 29418}
 	if https.Matches("review-alias", 29418) {
 		t.Error("only ssh remotes match by port")
-	}
-}
-
-func TestRemoteURL(t *testing.T) {
-	dir := t.TempDir()
-	for _, args := range [][]string{
-		{"init", "-q"},
-		{"remote", "add", "origin", "ssh://review.example.com:29418/demo"},
-	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	t.Chdir(dir)
-
-	got, err := gitrepo.RemoteURL(t.Context(), "origin")
-	if err != nil || got != "ssh://review.example.com:29418/demo" {
-		t.Fatalf("RemoteURL(origin) = %q, %v", got, err)
-	}
-	if _, err := gitrepo.RemoteURL(t.Context(), "missing"); err == nil {
-		t.Fatal("RemoteURL(missing) error = nil")
 	}
 }

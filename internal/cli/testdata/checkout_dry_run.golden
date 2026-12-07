@@ -1,0 +1,4 @@
+git fetch -- origin refs/changes/01/1/2
+git switch --create change/1/2 FETCH_HEAD
+git config branch.change/1/2.remote origin
+git config branch.change/1/2.merge refs/heads/main

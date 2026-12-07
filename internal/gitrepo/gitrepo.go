@@ -1,12 +1,9 @@
-// Package gitrepo finds the Gerrit project of the git repository the user is working in.
+// Package gitrepo works with the git repository the user is in: which Gerrit project and
+// branch it is, and the git commands that push to and fetch from Gerrit.
 package gitrepo
 
 import (
-	"bytes"
-	"context"
-	"fmt"
 	"net/url"
-	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -17,18 +14,6 @@ type Remote struct {
 	Host    string
 	Port    int // 0 when the URL doesn't say
 	Project string
-}
-
-// RemoteURL returns the URL of the named remote of the repository in the current directory.
-func RemoteURL(ctx context.Context, name string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "remote", "get-url", "--", name) //nolint:gosec // fixed binary and arguments
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git remote get-url %s: %s: %w", name, strings.TrimSpace(stderr.String()), err)
-	}
-	return strings.TrimSpace(stdout.String()), nil
 }
 
 // ParseRemoteURL understands ssh://, http(s):// and scp-like (user@host:path) remotes.
