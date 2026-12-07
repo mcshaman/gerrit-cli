@@ -24,10 +24,13 @@ flags, then GERRIT_* environment variables, then the config file
 
 * [gerrit cache](gerrit_cache.md)	 - Manage the completion cache
 * [gerrit change](gerrit_change.md)	 - Find, inspect and update changes
+* [gerrit checkout](gerrit_checkout.md)	 - Fetch a change and switch to it in a local branch
 * [gerrit completion](gerrit_completion.md)	 - Print the shell completion script
 * [gerrit config](gerrit_config.md)	 - Set up and show connection settings
 * [gerrit group](gerrit_group.md)	 - Work with groups of accounts
+* [gerrit open](gerrit_open.md)	 - Open a change in the web browser
 * [gerrit project](gerrit_project.md)	 - Work with projects (repositories)
+* [gerrit push](gerrit_push.md)	 - Push the current commit to Gerrit for review
 * [gerrit review](gerrit_review.md)	 - Vote on and comment on a change's current patch set
 * [gerrit reviewer](gerrit_reviewer.md)	 - Add or remove a change's reviewers
 * [gerrit version](gerrit_version.md)	 - Print the CLI version and the Gerrit server's version

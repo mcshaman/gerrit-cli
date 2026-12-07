@@ -3,12 +3,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mcshaman/gerrit-cli/internal/cache"
@@ -35,12 +38,15 @@ type Options struct {
 
 // Deps holds what commands need from the outside world, so tests can replace it.
 type Deps struct {
-	NewClient    func(Options) gerrit.Client
-	ConfigPath   func() (string, error)
-	GitRemoteURL func(ctx context.Context, remote string) (string, error)
-	Location     *time.Location
-	CacheDir     func() (string, error)
-	Now          func() time.Time
+	NewClient  func(Options) gerrit.Client
+	ConfigPath func() (string, error)
+	// Git runs git in the repository in the current directory.
+	Git gitrepo.Git
+	// OpenURL opens a web page in the user's browser.
+	OpenURL  func(ctx context.Context, url string) error
+	Location *time.Location
+	CacheDir func() (string, error)
+	Now      func() time.Time
 	// StartRefresh runs gerrit with args in the background without waiting for it.
 	StartRefresh func(args []string) error
 }
@@ -52,7 +58,8 @@ func DefaultDeps() Deps {
 			return &sshexec.Client{Host: o.Host, Port: o.Port, User: o.User, Command: o.SSHCommand}
 		},
 		ConfigPath:   config.DefaultPath,
-		GitRemoteURL: gitrepo.RemoteURL,
+		Git:          gitrepo.Local{},
+		OpenURL:      openURL,
 		Location:     time.Local,
 		CacheDir:     cache.DefaultDir,
 		Now:          time.Now,
@@ -117,6 +124,9 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		newChangeCmd(st),
 		newReviewCmd(st),
 		newReviewerCmd(st),
+		newPushCmd(st),
+		newCheckoutCmd(st),
+		newOpenCmd(st),
 		newGroupCmd(st),
 		newCacheCmd(st),
 		newCompletionCmd(),
@@ -204,7 +214,7 @@ func (st *state) client() (gerrit.Client, error) {
 // repoProject returns the Gerrit project of the git repository in the current directory, or
 // "" when there isn't one or its origin remote points at a different server.
 func (st *state) repoProject(ctx context.Context) string {
-	raw, err := st.deps.GitRemoteURL(ctx, "origin")
+	raw, err := st.deps.Git.RemoteURL(ctx, "origin")
 	if err != nil {
 		return ""
 	}
@@ -213,4 +223,31 @@ func (st *state) repoProject(ctx context.Context) string {
 		return ""
 	}
 	return remote.Project
+}
+
+// repoBranch returns the branch the current branch tracks on origin, when the current
+// repository is a clone of the configured server; otherwise "".
+func (st *state) repoBranch(ctx context.Context) string {
+	if st.repoProject(ctx) == "" {
+		return ""
+	}
+	up, err := st.deps.Git.Upstream(ctx)
+	if err != nil || up.Remote != "origin" {
+		return ""
+	}
+	return up.Branch
+}
+
+// openURL opens url with xdg-open, the desktop's handler for web pages.
+func openURL(ctx context.Context, url string) error {
+	cmd := exec.CommandContext(ctx, "xdg-open", url) //nolint:gosec // the URL comes from the Gerrit server
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			err = fmt.Errorf("%s: %w", msg, err)
+		}
+		return fmt.Errorf("open %s with xdg-open: %w (use --print to only show the address)", url, err)
+	}
+	return nil
 }

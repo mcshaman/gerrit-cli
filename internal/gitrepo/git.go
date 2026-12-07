@@ -1,0 +1,147 @@
+package gitrepo
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+)
+
+// ErrNoUpstream is returned when the current branch doesn't track a remote branch.
+var ErrNoUpstream = errors.New("the current branch has no upstream branch")
+
+// Git runs git in the user's repository. Commands use it, never exec, so tests can fake it.
+type Git interface {
+	// RemoteURL returns the URL of the named remote.
+	RemoteURL(ctx context.Context, name string) (string, error)
+	// Upstream returns the remote and branch the current branch tracks, or ErrNoUpstream.
+	Upstream(ctx context.Context) (Upstream, error)
+	// BranchTip returns the commit the local branch points at, or "" when it doesn't exist.
+	BranchTip(ctx context.Context, name string) (string, error)
+	// Run runs git with args, passing its output through, for commands the user watches
+	// (push, fetch, switch).
+	Run(ctx context.Context, stdout, stderr io.Writer, args ...string) error
+	// CommandLine returns git with args as a user could paste it into a shell.
+	CommandLine(args ...string) string
+}
+
+// Upstream is the remote branch a local branch tracks.
+type Upstream struct {
+	Remote string // remote name, e.g. "origin"
+	Branch string // branch on the remote, without "refs/heads/", e.g. "main"
+}
+
+// Local is Git for the repository in Dir, or the current directory when Dir is empty.
+type Local struct {
+	Dir string
+}
+
+// RemoteURL implements Git.
+func (l Local) RemoteURL(ctx context.Context, name string) (string, error) {
+	out, err := l.output(ctx, "remote", "get-url", "--", name)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// Upstream implements Git.
+func (l Local) Upstream(ctx context.Context) (Upstream, error) {
+	head, err := l.output(ctx, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		// A detached HEAD has no branch, so no upstream either.
+		return Upstream{}, ErrNoUpstream
+	}
+	out, err := l.output(ctx,
+		"for-each-ref",
+		"--format=%(upstream:remotename)%00%(upstream:remoteref)",
+		"--",
+		strings.TrimSpace(head),
+	)
+	if err != nil {
+		return Upstream{}, err
+	}
+	remote, ref, _ := strings.Cut(strings.TrimSpace(out), "\x00")
+	branch, isBranch := strings.CutPrefix(ref, "refs/heads/")
+	if remote == "" || !isBranch || branch == "" {
+		return Upstream{}, ErrNoUpstream
+	}
+	return Upstream{Remote: remote, Branch: branch}, nil
+}
+
+// BranchTip implements Git.
+func (l Local) BranchTip(ctx context.Context, name string) (string, error) {
+	out, err := l.output(ctx, "for-each-ref", "--format=%(objectname)", "--", "refs/heads/"+name)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// Run implements Git.
+func (l Local) Run(ctx context.Context, stdout, stderr io.Writer, args ...string) error {
+	cmd := l.command(ctx, args)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("git %s: %w", firstWord(args), err)
+	}
+	return nil
+}
+
+// CommandLine implements Git.
+func (Local) CommandLine(args ...string) string {
+	words := []string{"git"}
+	for _, a := range args {
+		words = append(words, shellQuote(a))
+	}
+	return strings.Join(words, " ")
+}
+
+func (l Local) output(ctx context.Context, args ...string) (string, error) {
+	cmd := l.command(ctx, args)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return "", fmt.Errorf("git %s: %s: %w", firstWord(args), msg, err)
+		}
+		return "", fmt.Errorf("git %s: %w", firstWord(args), err)
+	}
+	return stdout.String(), nil
+}
+
+func (l Local) command(ctx context.Context, args []string) *exec.Cmd {
+	// git and the argument list are fixed by this package; values come after "--" or
+	// as option values, so they can't become options.
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // see above
+	cmd.Dir = l.Dir
+	return cmd
+}
+
+func firstWord(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
+// shellQuote makes s a single word for a POSIX shell.
+func shellQuote(s string) string {
+	if s != "" && strings.IndexFunc(s, needsQuoting) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func needsQuoting(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return false
+	}
+	return !strings.ContainsRune("-_./:=@,+%^", r)
+}

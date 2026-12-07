@@ -1,0 +1,85 @@
+// Package gittest provides a scripted gitrepo.Git for tests.
+package gittest
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
+)
+
+// Fake is a gitrepo.Git for a repository that exists only in memory. Run records every
+// command and fails the ones it was told to, so a test sees exactly what would have run.
+type Fake struct {
+	mu       sync.Mutex
+	Remotes  map[string]string // remote name to URL; none means not in a repository
+	Tracking *gitrepo.Upstream // what the current branch tracks; nil means no upstream
+	Branches map[string]string // local branch name to the commit it points at
+	failures map[string]error
+	calls    [][]string
+}
+
+// New returns a Fake that isn't in a repository.
+func New() *Fake {
+	return &Fake{Remotes: map[string]string{}, Branches: map[string]string{}, failures: map[string]error{}}
+}
+
+// Fail makes Run(args) return err.
+func (f *Fake) Fail(err error, args ...string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failures[strings.Join(args, "\x00")] = err
+	return f
+}
+
+// RemoteURL implements gitrepo.Git.
+func (f *Fake) RemoteURL(_ context.Context, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	url, ok := f.Remotes[name]
+	if !ok {
+		return "", fmt.Errorf("gittest: no remote %q", name)
+	}
+	return url, nil
+}
+
+// Upstream implements gitrepo.Git.
+func (f *Fake) Upstream(context.Context) (gitrepo.Upstream, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Tracking == nil {
+		return gitrepo.Upstream{}, gitrepo.ErrNoUpstream
+	}
+	return *f.Tracking, nil
+}
+
+// BranchTip implements gitrepo.Git.
+func (f *Fake) BranchTip(_ context.Context, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Branches[name], nil
+}
+
+// Run implements gitrepo.Git. It writes nothing; it only records the command.
+func (f *Fake) Run(_ context.Context, _, _ io.Writer, args ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, slices.Clone(args))
+	return f.failures[strings.Join(args, "\x00")]
+}
+
+// CommandLine implements gitrepo.Git.
+func (*Fake) CommandLine(args ...string) string {
+	return gitrepo.Local{}.CommandLine(args...)
+}
+
+// Calls returns the commands Run was given, in order.
+func (f *Fake) Calls() [][]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}

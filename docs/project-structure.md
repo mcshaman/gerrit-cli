@@ -47,6 +47,7 @@ gerrit-cli/
 │   │   ├── change_write.go      # gerrit change topic|abandon|restore|submit
 │   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
+│   │   ├── git.go               # gerrit push, checkout, open
 │   │   ├── group.go             # gerrit group list|members
 │   │   ├── project.go           # gerrit project list
 │   │   ├── review.go            # gerrit review; gerrit reviewer add|remove
@@ -67,10 +68,15 @@ gerrit-cli/
 │   │   └── gerrittest/
 │   │       └── fake.go          # Scripted Client for tests; fails on unscripted commands
 │   ├── gitrepo/
-│   │   └── gitrepo.go           # origin remote URL of the current repo, parsed to host and project
+│   │   ├── git.go               # Git interface the commands use, and Local, which runs git
+│   │   ├── gitrepo.go           # Remote URLs parsed to host and project
+│   │   ├── review.go            # git arguments for pushing to Gerrit and checking out patch sets
+│   │   └── gittest/
+│   │       └── fake.go          # In-memory Git for tests; records the commands it would run
 │   ├── golden/
 │   │   └── golden.go            # Golden-file assertions for tests (-update rewrites them)
 │   ├── itest/
+│   │   ├── git_test.go          # Integration tests of push and checkout in clones of the sandbox project
 │   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
 │   │   ├── record_test.go       # Records internal/cli/testdata/gerrit/ (scripts/record_fixtures.sh)
 │   │   └── write_test.go        # Integration tests of the write commands, on the seeded sandbox project
