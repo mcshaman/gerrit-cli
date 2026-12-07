@@ -147,7 +147,9 @@ func TestBranches(t *testing.T) {
 	repo := filepath.Join(root, "tools", "cli")
 	for _, args := range [][]string{
 		{"init", "-q", "--bare", "-b", "main", repo},
-		{"-C", repo, "commit-tree", "-m", "x", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"},
+		// An identity of its own: CI machines have none configured.
+		{"-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+			"commit-tree", "-m", "x", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"},
 	} {
 		out, err := exec.CommandContext(t.Context(), "git", args...).Output()
 		if err != nil {
