@@ -1,3 +1,5 @@
 NAME            OWNER           DESCRIPTION
 Administrators  Administrators  Gerrit Site Administrators
-Release Team    Administrators  People who cut releases
+Blocked Users   Administrators  Blocked users. Add spammers to this group.
+Release Team    Release Team    People who cut releases
+Service Users   Administrators  Users who perform batch actions on Gerrit

@@ -143,7 +143,8 @@ scripts/gerrit_down.sh   # remove it and its data
 ```
 
 The test data is invented: one API request per line in `testing/seed/gerrit.seed`, applied by
-`scripts/gerrit_seed.sh`.
+`scripts/gerrit_seed.sh`. The Gerrit replies the unit tests replay are recorded from that
+Gerrit with `scripts/record_fixtures.sh`.
 
 Needs Go, bash, `shellcheck`, and Docker with Compose for `scripts/itest.sh`, the
 `scripts/gerrit_*.sh` scripts, `scripts/snapshot.sh` and `scripts/release_notes.sh`.

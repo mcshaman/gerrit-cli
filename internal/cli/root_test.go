@@ -106,6 +106,17 @@ func (e *env) mustRun(t *testing.T, goldenName string, args ...string) result {
 	return res
 }
 
+// fixture returns a Gerrit reply recorded from the Docker Gerrit by
+// scripts/record_fixtures.sh (testdata/gerrit/name).
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "gerrit", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestVersionClientOnly(t *testing.T) {
 	e := newEnv(t)
 	res := e.mustRun(t, "", "version", "--client", "--host", "review")
