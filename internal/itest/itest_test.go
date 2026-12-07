@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -47,8 +48,9 @@ func TestVersion(t *testing.T) {
 	v := decode[struct {
 		Server struct{ Version string } `json:"server"`
 	}](t, gerrit(t, "version", "--json"))
-	if !strings.HasPrefix(v.Server.Version, "3.14.") {
-		t.Fatalf("server version = %q, want 3.14.x", v.Server.Version)
+	// Any release: scripts/itest_latest.sh runs this against newer images too.
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(v.Server.Version) {
+		t.Fatalf("server version = %q, want a release such as 3.14.6", v.Server.Version)
 	}
 }
 
