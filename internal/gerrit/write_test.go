@@ -10,7 +10,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/gerrit/gerrittest"
 )
 
-var openChange = gerrit.Change{Number: 12, Subject: "Add a progress bar", CurrentPatchSet: &gerrit.PatchSet{Number: 3}}
+var openChange = gerrit.Change{Number: 12, Project: "demo", Subject: "Add a progress bar", CurrentPatchSet: &gerrit.PatchSet{Number: 3}}
 
 func TestReviewArgs(t *testing.T) {
 	tests := []struct {
@@ -21,27 +21,27 @@ func TestReviewArgs(t *testing.T) {
 		{
 			name:   "votes and message",
 			review: gerrit.Review{Labels: []string{"Code-Review=+2", "Verified=-1"}, Message: "Looks good"},
-			want:   []string{"review", "--message", "Looks good", "--label", "Code-Review=+2", "--label", "Verified=-1", "12,3"},
+			want:   []string{"review", "--project", "demo", "--message", "Looks good", "--label", "Code-Review=+2", "--label", "Verified=-1", "12,3"},
 		},
 		{
 			name:   "message only",
 			review: gerrit.Review{Message: "-1 from me"},
-			want:   []string{"review", "--message", "-1 from me", "12,3"},
+			want:   []string{"review", "--project", "demo", "--message", "-1 from me", "12,3"},
 		},
 		{
 			name:   "abandon",
 			review: gerrit.Review{Action: gerrit.Abandon, Message: "Not needed"},
-			want:   []string{"review", "--message", "Not needed", "--abandon", "12,3"},
+			want:   []string{"review", "--project", "demo", "--message", "Not needed", "--abandon", "12,3"},
 		},
 		{
 			name:   "restore",
 			review: gerrit.Review{Action: gerrit.Restore},
-			want:   []string{"review", "--restore", "12,3"},
+			want:   []string{"review", "--project", "demo", "--restore", "12,3"},
 		},
 		{
 			name:   "submit",
 			review: gerrit.Review{Action: gerrit.Submit},
-			want:   []string{"review", "--submit", "12,3"},
+			want:   []string{"review", "--project", "demo", "--submit", "12,3"},
 		},
 	}
 	for _, tt := range tests {
@@ -51,6 +51,14 @@ func TestReviewArgs(t *testing.T) {
 				t.Fatalf("ReviewArgs() = %q, %v; want %q", got, err, tt.want)
 			}
 		})
+	}
+
+	// A change without its project (an older reply) still gets the bare change number.
+	noProject := openChange
+	noProject.Project = ""
+	got, err := gerrit.ReviewArgs(noProject, gerrit.Review{Action: gerrit.Submit})
+	if want := []string{"review", "--submit", "12,3"}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("ReviewArgs(no project) = %q, %v; want %q", got, err, want)
 	}
 }
 
