@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Nightly, so a new Gerrit image or a flaky integration test shows up without a push.
+  schedule:
+    - cron: "0 17 * * *"
 
 # A newer push to the same branch or PR cancels the run in progress.
 concurrency:
@@ -47,3 +50,20 @@ jobs:
           distribution: goreleaser
           version: v2.20.5
           args: release --snapshot --clean
+
+  integration:
+    name: Integration tests (Docker Gerrit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Integration tests
+        run: scripts/itest.sh
