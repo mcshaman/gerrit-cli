@@ -59,7 +59,7 @@ func TestReview(t *testing.T) {
 	number := sandboxChange(t, "Review me")
 
 	out := gerrit(t, "review", number, "-l", "Code-Review=-1", "--dry-run")
-	if !strings.Contains(out, "gerrit review --label Code-Review=-1 "+number+",1") {
+	if !strings.Contains(out, "gerrit review --project sandbox --label Code-Review=-1 "+number+",1") {
 		t.Errorf("review --dry-run = %q, want the review command", out)
 	}
 	if votes := viewChange(t, number).CurrentPatchSet.Approvals; len(votes) != 0 {
