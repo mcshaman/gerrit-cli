@@ -18,7 +18,14 @@ Requires Go 1.27 or later:
 go install github.com/mcshaman/gerrit-cli/cmd/gerrit@latest
 ```
 
-Prebuilt Linux binaries will be published on GitHub Releases from v0.1.0.
+Or download a prebuilt Linux binary (amd64 or arm64) from
+[GitHub Releases](https://github.com/mcshaman/gerrit-cli/releases) (from v0.2.0) and put it on
+your `PATH`:
+
+```sh
+tar -xzf gerrit-cli_*_linux_amd64.tar.gz gerrit
+install -m 755 gerrit ~/.local/bin/
+```
 
 ## Setup
 
@@ -80,7 +87,7 @@ scripts/ci.sh                  # everything GitHub Actions runs (needs Docker)
 scripts/lint.sh                # or one step: lint.sh, lint_fix.sh, audit.sh, test.sh, build.sh
 ```
 
-Needs Go, bash, `shellcheck`, and Docker for `scripts/snapshot.sh` and `scripts/changelog.sh`. Contribution
+Needs Go, bash, `shellcheck`, and Docker for `scripts/snapshot.sh`, `scripts/changelog.sh` and `scripts/release_notes.sh`. Contribution
 rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
 
 ```

@@ -14,7 +14,7 @@ gerrit-cli/
 ├── .github/
 │   └── workflows/
 │       ├── ci.yml               # scripts/ci.sh's steps on every pull request and push to main
-│       └── release.yml          # (planned) GitHub Release from a v* tag
+│       └── release.yml          # GitHub Release from a vX.Y.Z tag on main
 ├── .gitignore
 ├── .golangci.yml                # golangci-lint v2 config, adapted from the shared go-base config
 ├── .goreleaser.yaml             # Linux amd64/arm64 release archives
@@ -74,6 +74,7 @@ gerrit-cli/
 │   ├── install_git_hooks.sh     # Points git at .githooks/
 │   ├── lint.sh                  # All linting; "fix" formats and fixes first
 │   ├── lint_fix.sh              # Shortcut for lint.sh fix
+│   ├── release_notes.sh         # One version's release notes with git-cliff (Docker)
 │   ├── snapshot.sh              # Release archives into dist/ with GoReleaser (Docker)
 │   └── test.sh                  # Tests, race detector, 80% coverage gate
 └── tools/

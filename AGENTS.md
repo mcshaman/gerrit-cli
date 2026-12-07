@@ -134,23 +134,37 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - GitHub can't enforce this on the free plan, so the `pre-push` hook (`scripts/install_git_hooks.sh`) refuses
   pushes to `main`. Never bypass it with `--no-verify` unless the user explicitly asks.
 
+### Releases
+
+Versions follow [Semantic Versioning](https://semver.org), tagged `vX.Y.Z`; before 1.0.0 a
+minor version may break things. To release:
+
+1. On a branch, run `scripts/changelog.sh vX.Y.Z`, commit it as `chore(release): vX.Y.Z` and
+   merge it by pull request.
+2. On an up-to-date `main`: `git tag -a vX.Y.Z -m vX.Y.Z` and `git push origin vX.Y.Z`.
+
+The tag runs `.github/workflows/release.yml`: it checks the tag is on `main`, runs lint, audit
+and tests, and publishes a GitHub Release with the archives and notes from
+`scripts/release_notes.sh`. Tags are created and pushed by the maintainer only.
+
 ## Scripts
 
 Every task has a bash script in `scripts/` (`#!/bin/bash`, `set -eufo pipefail`, runs from
 any directory). There is no Makefile.
 
-| Script                          | What it does                                                   |
-| ------------------------------- | -------------------------------------------------------------- |
-| `scripts/install_git_hooks.sh`  | Use the repo's pre-push hook (run once per clone)              |
-| `scripts/ci.sh`                 | Everything the GitHub Actions workflow runs, in order (Docker) |
-| `scripts/lint.sh`               | Formatting, golangci-lint, tidy go.mod, shellcheck             |
-| `scripts/lint_fix.sh`           | Format code, apply lint fixes, tidy go.mod, then lint          |
-| `scripts/audit.sh`              | govulncheck                                                    |
-| `scripts/test.sh`               | Tests with the race detector and the 80% coverage gate         |
-| `scripts/build.sh`              | Build `bin/gerrit`                                             |
-| `scripts/docs.sh`               | Regenerate `docs/commands/`                                    |
-| `scripts/snapshot.sh`           | Build the release archives into `dist/` (Docker)               |
-| `scripts/changelog.sh [vX.Y.Z]` | Regenerate `CHANGELOG.md` (Docker)                             |
+| Script                            | What it does                                                   |
+| --------------------------------- | -------------------------------------------------------------- |
+| `scripts/install_git_hooks.sh`    | Use the repo's pre-push hook (run once per clone)              |
+| `scripts/ci.sh`                   | Everything the GitHub Actions workflow runs, in order (Docker) |
+| `scripts/lint.sh`                 | Formatting, golangci-lint, tidy go.mod, shellcheck             |
+| `scripts/lint_fix.sh`             | Format code, apply lint fixes, tidy go.mod, then lint          |
+| `scripts/audit.sh`                | govulncheck                                                    |
+| `scripts/test.sh`                 | Tests with the race detector and the 80% coverage gate         |
+| `scripts/build.sh`                | Build `bin/gerrit`                                             |
+| `scripts/docs.sh`                 | Regenerate `docs/commands/`                                    |
+| `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)               |
+| `scripts/changelog.sh [vX.Y.Z]`   | Regenerate `CHANGELOG.md` (Docker)                             |
+| `scripts/release_notes.sh vX.Y.Z` | Print one version's release notes (Docker)                     |
 
 New scripts follow the same style: `#!/bin/bash`, `set -eufo pipefail`, `cd` to the project
 directory first, tabs for indentation, `local` variables in functions, and a header comment

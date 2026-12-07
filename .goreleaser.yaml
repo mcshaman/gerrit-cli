@@ -1,6 +1,6 @@
 # GoReleaser: builds the Linux release archives. `scripts/snapshot.sh` builds them locally into
-# dist/ and CI does the same on every pull request; a release workflow will publish
-# them as a GitHub Release from v* tags.
+# dist/, CI does the same on every pull request, and the release workflow publishes them as a
+# GitHub Release when a vX.Y.Z tag is pushed.
 version: 2
 
 project_name: gerrit-cli
