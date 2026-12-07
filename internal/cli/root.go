@@ -136,6 +136,7 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		newCacheCmd(st),
 		newCompletionCmd(),
 	)
+	offerNothingByDefault(root)
 	return root
 }
 

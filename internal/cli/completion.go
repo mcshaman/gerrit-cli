@@ -12,6 +12,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/completion"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func newCompletionCmd() *cobra.Command {
@@ -108,6 +109,30 @@ func (st *state) complete(kind completion.Kind, projectOf func(*cobra.Command) s
 		}
 		return completion.Matches(items, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
+}
+
+// offerNothingByDefault makes every argument and flag value without a completion of its own
+// offer nothing, instead of Cobra's fallback to file names: no gerrit command takes a file.
+func offerNothingByDefault(cmd *cobra.Command) {
+	for _, sub := range cmd.Commands() {
+		offerNothingByDefault(sub)
+	}
+	if cmd.ValidArgsFunction == nil && len(cmd.ValidArgs) == 0 {
+		cmd.ValidArgsFunction = cobra.NoFileCompletions
+	}
+	cmd.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) { noFileFlag(cmd, f) })
+	cmd.PersistentFlags().VisitAll(func(f *pflag.Flag) { noFileFlag(cmd, f) })
+}
+
+func noFileFlag(cmd *cobra.Command, f *pflag.Flag) {
+	if f.Value.Type() == "bool" {
+		return
+	}
+	if _, ok := cmd.GetFlagCompletionFunc(f.Name); ok {
+		return
+	}
+	// Only fails for a flag that has a completion already.
+	_ = cmd.RegisterFlagCompletionFunc(f.Name, cobra.NoFileCompletions)
 }
 
 // completeFirstArg completes a command's single positional argument.
