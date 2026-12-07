@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/output"
 
@@ -75,5 +76,6 @@ func newProjectListCmd(st *state) *cobra.Command {
 	f.IntVarP(&q.Limit, "limit", "n", 0, "list at most this many projects (0 for the server's limit)")
 	f.BoolVarP(&q.Descriptions, "description", "d", false, "include project descriptions")
 	f.BoolVar(&asJSON, "json", false, "print JSON")
+	_ = cmd.RegisterFlagCompletionFunc("prefix", st.completePaths(completion.Projects))
 	return cmd
 }

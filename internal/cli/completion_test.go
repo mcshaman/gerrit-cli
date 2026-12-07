@@ -116,6 +116,22 @@ func TestCompleteFlags(t *testing.T) {
 	}
 }
 
+func TestCompleteProjectPrefix(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply(`{"tools/cli": {"state": "ACTIVE"}, "tools/web": {"state": "ACTIVE"}, "web": {"state": "ACTIVE"}}`,
+		"ls-projects", "--format", "JSON")
+	h := []string{"--host", "review.example.com"}
+
+	// Folders come one level at a time, and the shell adds no space after them.
+	res := e.run(t, append(append([]string{"__complete"}, h...), "project", "list", "--prefix", "")...)
+	if want := "tools/\nweb\n:6\n"; !strings.HasPrefix(res.stdout, want) {
+		t.Fatalf("--prefix completion = %q, want %q", res.stdout, want)
+	}
+	if got := e.complete(t, append(h, "project", "list", "--prefix", "tools/")...); !slices.Equal(got, []string{"tools/cli", "tools/web"}) {
+		t.Fatalf("--prefix tools/ completion = %q", got)
+	}
+}
+
 func TestCompleteWithoutHost(t *testing.T) {
 	e := newEnv(t)
 	if got := e.complete(t, "group", "members", ""); len(got) != 0 {
