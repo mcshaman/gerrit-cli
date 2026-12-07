@@ -18,12 +18,13 @@ gerrit-cli/
 │       └── release.yml          # GitHub Release from a vX.Y.Z tag on main
 ├── .gitignore
 ├── .golangci.yml                # golangci-lint v2 config, adapted from the shared go-base config
-├── .goreleaser.yaml             # Linux amd64/arm64 release archives, with man pages
+├── .goreleaser.yaml             # Linux amd64/arm64 release archives and .deb packages
 ├── AGENTS.md                    # Rules for agents and humans: code, tests, docs, commits
 ├── CLAUDE.md                    # Imports AGENTS.md for Claude Code
 ├── LICENSE                      # MIT
 ├── README.md
 ├── bin/                         # GITIGNORED: scripts/build.sh output
+├── build/                       # GITIGNORED: scripts/release_files.sh output (man pages, completion scripts)
 ├── cliff.toml                   # git-cliff: release notes from Conventional Commit history
 ├── cmd/
 │   └── gerrit/
@@ -107,8 +108,9 @@ gerrit-cli/
 │   ├── lint.sh                  # All linting; "fix" formats and fixes first
 │   ├── lint_fix.sh              # Shortcut for lint.sh fix
 │   ├── record_fixtures.sh       # Records the Gerrit replies unit tests replay, from a Docker Gerrit
+│   ├── release_files.sh         # Man pages and completion scripts for the archives and packages
 │   ├── release_notes.sh         # One version's release notes with git-cliff (Docker)
-│   ├── snapshot.sh              # Release archives into dist/ with GoReleaser (Docker)
+│   ├── snapshot.sh              # Release archives and .deb packages into dist/ with GoReleaser (Docker)
 │   └── test.sh                  # Tests, race detector, 80% coverage gate
 ├── testing/
 │   ├── gerrit/

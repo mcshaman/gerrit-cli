@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Linux release archives into dist/ with GoReleaser, without publishing anything.
+# Builds the Linux release archives and .deb packages into dist/ with GoReleaser, without publishing anything.
 # Runs GoReleaser in Docker so it needn't be installed.
 set -eufo pipefail
 

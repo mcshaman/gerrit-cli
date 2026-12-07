@@ -1,14 +1,15 @@
-# GoReleaser: builds the Linux release archives. `scripts/snapshot.sh` builds them locally into
+# GoReleaser: builds the Linux release archives and .deb packages. `scripts/snapshot.sh` builds them locally into
 # dist/, CI does the same on every pull request, and the release workflow publishes them as a
 # GitHub Release when a vX.Y.Z tag is pushed.
 version: 2
 
 project_name: gerrit-cli
 
-# Man pages for the archives, dated and versioned from the commit so builds are reproducible.
+# Man pages and completion scripts for the archives and packages, in build/. The man pages are
+# dated and versioned from the commit so builds are reproducible.
 before:
   hooks:
-    - go run ./internal/tools/gendocs -man -version v{{ .Version }} -date {{ .CommitTimestamp }} man
+    - bash scripts/release_files.sh v{{ .Version }} {{ .CommitTimestamp }}
 
 builds:
   - id: gerrit
@@ -36,9 +37,45 @@ archives:
     files:
       - LICENSE
       - README.md
-      - src: man/*.1
+      - src: build/man/*.1
         dst: man/man1
         strip_parent: true
+      - src: build/completions/*
+        dst: completions
+        strip_parent: true
+
+# sudo apt install ./gerrit-cli_<version>_amd64.deb; the shells pick up the completion
+# scripts from where the package puts them, with no setup.
+nfpms:
+  - id: deb
+    package_name: gerrit-cli
+    file_name_template: "{{ .ConventionalFileName }}"
+    formats: [deb]
+    maintainer: McShaman
+    homepage: https://github.com/mcshaman/gerrit-cli
+    description: |-
+      Command-line tool for Gerrit Code Review.
+      Wraps Gerrit's SSH commands in friendly subcommands, with shell completion for
+      projects, people, branches and changes. Uses your own ssh setup.
+    license: MIT
+    section: devel
+    bindir: /usr/bin
+    dependencies:
+      - openssh-client
+    recommends:
+      - git
+      - bash-completion
+    contents:
+      - src: build/man/*.1
+        dst: /usr/share/man/man1/
+      - src: build/completions/gerrit.bash
+        dst: /usr/share/bash-completion/completions/gerrit
+      - src: build/completions/_gerrit
+        dst: /usr/share/zsh/vendor-completions/_gerrit
+      - src: build/completions/gerrit.fish
+        dst: /usr/share/fish/vendor_completions.d/gerrit.fish
+      - src: LICENSE
+        dst: /usr/share/doc/gerrit-cli/copyright
 
 checksum:
   name_template: checksums.txt
