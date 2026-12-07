@@ -36,5 +36,10 @@ go mod tidy -diff
 (cd tools && go mod tidy -diff)
 
 echo 'Running shellcheck'
-mapfile -t shell_files < <(find scripts .githooks -type f | sort)
+mapfile -t shell_files < <(
+	{
+		find scripts .githooks -type f
+		find docker -type f -name '*.sh'
+	} | sort
+)
 shellcheck "${shell_files[@]}"

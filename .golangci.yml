@@ -4,6 +4,9 @@
 version: "2"
 run:
   go: "1.27"
+  # Lint the integration tests too (scripts/itest.sh).
+  build-tags:
+    - integration
   # If set, we pass it to "go list -mod={option}". From "go help modules":
   # If invoked with -mod=readonly, the go command is disallowed from the
   # implicit automatic updating of go.mod described above. Instead, it

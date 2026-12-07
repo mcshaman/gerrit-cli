@@ -1,0 +1,28 @@
+# Test data for the development and integration-test Gerrit (scripts/gerrit_seed.sh).
+# Everything here is invented. One REST API request per line, applied in order as admin:
+#
+#   METHOD  PATH  [JSON body]
+#
+# "SKIP_IF_EXISTS PATH" stops the seeding quietly when PATH already exists, so seeding an
+# instance twice doesn't create the changes twice. A request answering 409 (already exists)
+# counts as done.
+
+SKIP_IF_EXISTS projects/demo
+
+# People
+PUT  accounts/alice  {"name":"Alice Example","email":"alice@example.com"}
+PUT  accounts/bob    {"name":"Bob Example","email":"bob@example.com"}
+
+# Projects and branches
+PUT  projects/demo             {"description":"Demo project","create_empty_commit":true,"branches":["main"]}
+PUT  projects/demo/branches/stable  {"revision":"main"}
+PUT  projects/tools%2Fcli      {"description":"Command-line helpers","create_empty_commit":true,"branches":["main"]}
+
+# Groups
+PUT  groups/Release%20Team                {"description":"People who cut releases"}
+PUT  groups/Release%20Team/members/alice
+
+# Open changes
+POST changes/  {"project":"demo","branch":"main","subject":"Add a progress bar","topic":"progress"}
+POST changes/  {"project":"demo","branch":"stable","subject":"Fix the login redirect"}
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Document the flags"}

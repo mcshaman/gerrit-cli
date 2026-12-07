@@ -1,0 +1,22 @@
+---
+
+# One-shot service that seeds the gerrit service with testing/seed/gerrit.seed and registers
+# the dev SSH key for admin. Run it with `docker compose run --rm gerrit-seed`.
+
+services:
+
+  gerrit-seed:
+    # The Gerrit image already has bash and curl.
+    image: 'gerritcodereview/gerrit:3.14.6'
+    entrypoint: ['bash', '/seed/gerrit_seed.sh']
+    environment:
+      GERRIT_URL: 'http://gerrit:8080'
+      SEED_FILE: '/seed/gerrit.seed'
+      SEED_SSH_KEY: '/seed/admin_key.pub'
+    volumes:
+      - '../scripts/gerrit_seed.sh:/seed/gerrit_seed.sh:ro'
+      - '../testing/seed/gerrit.seed:/seed/gerrit.seed:ro'
+      - '${GERRIT_SEED_SSH_KEY:?set to the public key for admin}:/seed/admin_key.pub:ro'
+    depends_on:
+      - gerrit
+    restart: 'no'
