@@ -1,0 +1,100 @@
+//go:build integration
+
+// Package itest runs the gerrit command against a real Gerrit in Docker. Run it with
+// scripts/itest.sh, which starts that Gerrit, seeds it and points GERRIT_CONFIG at it.
+package itest_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
+)
+
+func TestMain(m *testing.M) {
+	if os.Getenv("GERRIT_ITEST") == "" {
+		// Never run against whatever GERRIT_HOST happens to be set: only scripts/itest.sh's
+		// throwaway server.
+		os.Stderr.WriteString("itest: run these through scripts/itest.sh\n")
+		os.Exit(1)
+	}
+	m.Run()
+}
+
+// gerrit runs the CLI with args and returns stdout; it fails the test on an error.
+func gerrit(t *testing.T, args ...string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Execute(t.Context(), args, &stdout, &stderr); code != 0 {
+		t.Fatalf("gerrit %s: exit %d: %s", strings.Join(args, " "), code, stderr.String())
+	}
+	return stdout.String()
+}
+
+func decode[T any](t *testing.T, out string) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	return v
+}
+
+func TestVersion(t *testing.T) {
+	v := decode[struct {
+		Server struct{ Version string } `json:"server"`
+	}](t, gerrit(t, "version", "--json"))
+	if !strings.HasPrefix(v.Server.Version, "3.14.") {
+		t.Fatalf("server version = %q, want 3.14.x", v.Server.Version)
+	}
+}
+
+func TestProjectList(t *testing.T) {
+	projects := decode[[]struct{ Name string }](t, gerrit(t, "project", "list", "--json"))
+	names := map[string]bool{}
+	for _, p := range projects {
+		names[p.Name] = true
+	}
+	if !names["demo"] || !names["tools/cli"] {
+		t.Fatalf("projects = %v, want demo and tools/cli", projects)
+	}
+}
+
+func TestChangeListAndView(t *testing.T) {
+	changes := decode[[]struct {
+		Number  int
+		Project string
+		Subject string
+	}](t, gerrit(t, "change", "list", "--all-projects", "--project", "demo", "--json"))
+	if len(changes) != 2 {
+		t.Fatalf("demo changes = %+v, want 2", changes)
+	}
+	out := gerrit(t, "change", "view", "1")
+	for _, want := range []string{"1: Add a progress bar", "Topic:     progress", "Project:   demo"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("change view 1 = %q, want it to contain %q", out, want)
+		}
+	}
+	// Negated terms need "--" all the way to the server.
+	gerrit(t, "change", "list", "--all-projects", "--", "-is:wip")
+}
+
+func TestGroups(t *testing.T) {
+	if out := gerrit(t, "group", "list", "--member", "alice"); !strings.Contains(out, "Release Team") {
+		t.Fatalf("group list --member alice = %q, want Release Team", out)
+	}
+	if out := gerrit(t, "group", "members", "Release Team"); !strings.Contains(out, "Alice Example") {
+		t.Fatalf("group members = %q, want Alice Example", out)
+	}
+}
+
+func TestCacheRefreshAndBranches(t *testing.T) {
+	t.Setenv("GERRIT_CACHE_DIR", t.TempDir())
+	out := gerrit(t, "cache", "refresh", "projects", "branches", "--project", "demo")
+	if !strings.Contains(out, "branches of demo: 2") {
+		t.Fatalf("cache refresh = %q, want 2 demo branches", out)
+	}
+}

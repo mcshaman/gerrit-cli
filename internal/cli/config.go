@@ -82,6 +82,7 @@ type configView struct {
 	Host            string            `json:"host"`
 	Port            int               `json:"port"`
 	User            string            `json:"user"`
+	SSHCommand      string            `json:"sshCommand"`
 	Sources         map[string]string `json:"sources"`
 	ConfigFile      string            `json:"configFile"`
 	ConfigFileFound bool              `json:"configFileFound"`
@@ -100,7 +101,8 @@ func newConfigShowCmd(st *state) *cobra.Command {
 			out := cmd.OutOrStdout()
 			if asJSON {
 				return output.JSON(out, configView{
-					Host: st.opts.Host, Port: st.opts.Port, User: st.opts.User, Sources: st.sources,
+					Host: st.opts.Host, Port: st.opts.Port, User: st.opts.User, SSHCommand: st.opts.SSHCommand,
+					Sources:    st.sources,
 					ConfigFile: st.configPath, ConfigFileFound: st.configFound,
 				})
 			}
@@ -116,6 +118,7 @@ func newConfigShowCmd(st *state) *cobra.Command {
 				{"host", orNotSet(st.opts.Host), st.sources["host"]},
 				{"port", port, st.sources["port"]},
 				{"user", user, st.sources["user"]},
+				{"ssh_command", orDefault(st.opts.SSHCommand, "ssh"), st.sources["ssh_command"]},
 			}
 			if err := output.Table(out, []string{"SETTING", "VALUE", "SOURCE"}, rows); err != nil {
 				return err
@@ -130,6 +133,13 @@ func newConfigShowCmd(st *state) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	return cmd
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }
 
 func orNotSet(s string) string {

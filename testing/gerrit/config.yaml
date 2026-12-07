@@ -1,0 +1,6 @@
+# gerrit config file for the development Gerrit. scripts/gerrit_up.sh copies it to
+# .gerrit-dev/<compose project>/config.yaml, filling in the ${...} values; point gerrit at
+# the copy with GERRIT_CONFIG.
+host: ${COMPOSE_PROJECT_NAME}
+port: ${GERRIT_SSH_PORT}
+ssh_command: ssh -F ${STATE_DIR}/ssh_config
