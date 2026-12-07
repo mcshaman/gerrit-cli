@@ -5,22 +5,15 @@ import (
 	"testing"
 )
 
-const groupsVerbose = "Administrators\tuuid-admins\tGerrit Site Administrators\tAdministrators\tuuid-admins\tfalse\n" +
-	"Release Team\tuuid-release\tPeople who cut releases\tAdministrators\tuuid-admins\ttrue\n"
-
-const membersOutput = "id\tusername\tfull name\temail\n" +
-	"1000001\talice\tAlice Example\talice@example.com\n" +
-	"1000002\tbob\tn/a\tn/a\n"
-
 func TestGroupList(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(groupsVerbose, "ls-groups", "--verbose")
+	e.fake.Reply(fixture(t, "groups.txt"), "ls-groups", "--verbose")
 	e.mustRun(t, "group_list", "group", "list", "--host", "review")
 }
 
 func TestGroupListOptions(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(groupsVerbose, "ls-groups", "--verbose", "--project", "tools/cli", "--user", "alice", "--match", "Team", "--owned", "--limit", "2")
+	e.fake.Reply(fixture(t, "groups.txt"), "ls-groups", "--verbose", "--project", "tools/cli", "--user", "alice", "--match", "Team", "--owned", "--limit", "2")
 	e.mustRun(t, "group_list_json", "group", "ls", "--host", "review", "-p", "tools/cli", "--member", "alice", "-m", "Team", "--owned", "-n", "2", "--json")
 }
 
@@ -34,13 +27,13 @@ func TestGroupListEmpty(t *testing.T) {
 
 func TestGroupMembers(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(membersOutput, "ls-members", "Release Team", "--recursive")
+	e.fake.Reply(fixture(t, "members.txt"), "ls-members", "Release Team", "--recursive")
 	e.mustRun(t, "group_members", "group", "members", "Release Team", "--recursive", "--host", "review")
 }
 
 func TestGroupMembersJSON(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(membersOutput, "ls-members", "Release Team")
+	e.fake.Reply(fixture(t, "members.txt"), "ls-members", "Release Team")
 	e.mustRun(t, "group_members_json", "group", "members", "Release Team", "--json", "--host", "review")
 }
 

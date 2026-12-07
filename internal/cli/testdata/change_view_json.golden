@@ -1,7 +1,7 @@
 {
-  "number": 101,
-  "id": "I0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
-  "project": "tools/cli",
+  "number": 1,
+  "id": "I0000000000000000000000000000000000000005",
+  "project": "demo",
   "branch": "main",
   "topic": "progress",
   "hashtags": [
@@ -9,56 +9,42 @@
   ],
   "subject": "Add a progress bar",
   "owner": {
-    "name": "Alice Example",
-    "email": "alice@example.com",
-    "username": "alice"
+    "name": "Administrator",
+    "email": "admin@example.com",
+    "username": "admin"
   },
-  "url": "https://review.example.com/c/tools/cli/+/101",
-  "commitMessage": "Add a progress bar\n\nShow progress while large downloads run.\n\nChange-Id: I0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n",
+  "url": "https://review.example.com/c/demo/+/1",
+  "commitMessage": "Add a progress bar\n\nChange-Id: I0000000000000000000000000000000000000005\n",
   "status": "NEW",
   "open": true,
   "createdOn": 1764900000,
-  "lastUpdated": 1765000000,
+  "lastUpdated": 1764900000,
   "currentPatchSet": {
     "number": 2,
-    "revision": "abc123",
-    "ref": "refs/changes/01/101/2",
+    "revision": "0000000000000000000000000000000000000007",
+    "ref": "refs/changes/01/1/2",
     "uploader": {
-      "name": "Alice Example"
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "username": "admin"
     },
     "author": {
-      "name": "Alice Example"
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "username": "admin"
     },
-    "createdOn": 1764900300,
+    "createdOn": 1764900000,
     "kind": "REWORK",
     "approvals": [
       {
-        "type": "Verified",
-        "value": "1",
-        "by": {
-          "name": "CI Bot"
-        }
-      },
-      {
-        "type": "Code-Review",
-        "value": "2",
-        "by": {
-          "name": "Carol Example"
-        }
-      },
-      {
         "type": "Code-Review",
         "value": "1",
         "by": {
-          "username": "bob"
-        }
-      },
-      {
-        "type": "Code-Review",
-        "value": "0",
-        "by": {
-          "name": "Dave Example"
-        }
+          "name": "Administrator",
+          "email": "admin@example.com",
+          "username": "admin"
+        },
+        "grantedOn": 1764900000
       }
     ],
     "files": [
@@ -69,80 +55,92 @@
         "deletions": 0
       },
       {
-        "file": "internal/progress/bar.go",
+        "file": "README.md",
         "type": "ADDED",
-        "insertions": 80,
+        "insertions": 3,
         "deletions": 0
       },
       {
-        "file": "internal/cli/get.go",
-        "type": "MODIFIED",
-        "insertions": 12,
-        "deletions": 3
-      },
-      {
-        "file": "old/spinner.go",
-        "type": "DELETED",
-        "insertions": 0,
-        "deletions": 40
+        "file": "src/progress/bar.go",
+        "type": "ADDED",
+        "insertions": 7,
+        "deletions": 0
       }
     ],
-    "sizeInsertions": 92,
-    "sizeDeletions": 43
+    "sizeInsertions": 19,
+    "sizeDeletions": 0
   },
   "comments": [
     {
-      "timestamp": 1764900100,
+      "timestamp": 1764900000,
       "reviewer": {
-        "name": "Alice Example"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
       "message": "Uploaded patch set 1."
     },
     {
-      "timestamp": 1764900200,
+      "timestamp": 1764900000,
       "reviewer": {
-        "name": "CI Bot"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
-      "message": "Patch Set 1: Verified-1\n\nBuild failed."
+      "message": "Patch Set 2: Published edit on patch set 1."
     },
     {
-      "timestamp": 1764900300,
+      "timestamp": 1764900000,
       "reviewer": {
-        "name": "Alice Example"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
-      "message": "Uploaded patch set 2."
+      "message": "Hashtag added: ux"
     },
     {
-      "timestamp": 1764900400,
+      "timestamp": 1764900000,
       "reviewer": {
-        "name": "CI Bot"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
-      "message": "Patch Set 2: Verified+1"
+      "message": "Patch Set 2: Code-Review+1\n\nLooks good.\n\nOne nit: name the type ProgressBar?"
     },
     {
-      "timestamp": 1764900500,
+      "timestamp": 1764900000,
       "reviewer": {
-        "username": "bob"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
-      "message": "Patch Set 2: Code-Review+1\n\nLooks good.  \nOne nit inline."
+      "message": "Patch Set 2:\n\nCould the bar show a percentage too?"
     },
     {
-      "timestamp": 1764900600,
+      "timestamp": 1764900000,
       "reviewer": {
-        "name": "Carol Example"
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
       },
-      "message": "Patch Set 2: Code-Review+2"
+      "message": "Patch Set 2:\n\nDone in the next patch set."
     }
   ],
   "allReviewers": [
     {
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "username": "admin"
+    },
+    {
+      "name": "Bob Example",
+      "email": "bob@example.com",
       "username": "bob"
     },
     {
-      "name": "Carol Example"
-    },
-    {
-      "name": "CI Bot"
+      "name": "Alice Example",
+      "email": "alice@example.com",
+      "username": "alice"
     }
   ]
 }
