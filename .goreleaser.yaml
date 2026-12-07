@@ -38,6 +38,5 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
 
-# Release notes come from git-cliff (CHANGELOG.md), not GoReleaser.
-changelog:
-  disable: true
+# Release notes come from git-cliff: the release workflow passes scripts/release_notes.sh's
+# output with --release-notes. Don't set changelog.disable: it also drops that file.
