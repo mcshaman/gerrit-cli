@@ -85,10 +85,11 @@ gerrit open 12345                              # open the change in the browser 
 ```
 
 Inside a git repository cloned from the configured server, `change list` shows only that
-project's changes; pass `--project` or `--all-projects` (`-A`) to change that. `push` pushes
-to the branch your current branch tracks by default, and a branch made by `checkout` tracks
-the change's branch, so pushing from it uploads a new patch set. `checkout` won't reset a
-branch you have committed to unless you pass `--force`. Extra
+project's changes, for the branch your current branch tracks; pass `--project`, `--branch`,
+`--all-branches` or `--all-projects` (`-A`) to change that. `push` uses the same branch by
+default, and a branch made by `checkout` tracks the change's branch, so pushing from it
+uploads a new patch set. `checkout` won't reset a branch you have committed to unless you
+pass `--force`. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
 
