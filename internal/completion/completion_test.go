@@ -163,3 +163,49 @@ func TestParseKindAndKey(t *testing.T) {
 		t.Error("changes should expire sooner than projects")
 	}
 }
+
+func TestPathMatches(t *testing.T) {
+	items := []completion.Item{
+		{"tools/cli", "The CLI"}, {"tools/web/app", ""}, {"tools", "Top level"}, {"Web", "Site"}, {"demo", ""},
+	}
+	tests := []struct {
+		prefix  string
+		want    []string
+		folders bool
+	}{
+		{"", []string{"tools/", "tools\tTop level", "Web\tSite", "demo"}, true},
+		{"tools/", []string{"tools/cli\tThe CLI", "tools/web/"}, true},
+		{"tools/w", []string{"tools/web/"}, true},
+		{"tools/web/", []string{"tools/web/app"}, false},
+		{"w", []string{"Web\tSite"}, false},
+		{"nothing", nil, false},
+	}
+	for _, tt := range tests {
+		got, folders := completion.PathMatches(items, tt.prefix)
+		if !slices.Equal(got, tt.want) || folders != tt.folders {
+			t.Errorf("PathMatches(%q) = %q, %v; want %q, %v", tt.prefix, got, folders, tt.want, tt.folders)
+		}
+	}
+}
+
+func TestPrefetch(t *testing.T) {
+	now := t0
+	fake := gerrittest.New().Reply(projectsJSON, "ls-projects", "--format", "JSON")
+	src, refreshes := newSource(t, fake, &now)
+
+	// Not cached: one background fetch, however often asked.
+	src.Prefetch(completion.Branches, "demo")
+	src.Prefetch(completion.Branches, "demo")
+	if want := []refresh{{completion.Branches, "demo"}}; !slices.Equal(*refreshes, want) {
+		t.Fatalf("refreshes = %v, want %v", *refreshes, want)
+	}
+	// Cached, even if stale: nothing to do; using the values refreshes them.
+	if _, err := src.Items(t.Context(), completion.Projects, ""); err != nil {
+		t.Fatal(err)
+	}
+	now = t0.Add(48 * time.Hour)
+	src.Prefetch(completion.Projects, "")
+	if len(*refreshes) != 1 || len(fake.Calls()) != 1 {
+		t.Fatalf("refreshes %v, calls %v; want no more of either", *refreshes, fake.Calls())
+	}
+}

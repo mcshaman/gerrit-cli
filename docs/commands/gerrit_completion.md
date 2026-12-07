@@ -17,8 +17,9 @@ zsh (add to the end of ~/.zshrc, so it comes after compinit or oh-my-zsh):
 fish:
   gerrit completion fish > ~/.config/fish/completions/gerrit.fish
 
-Then open a new shell. Values come from a cache that `gerrit cache refresh` fills;
-the first completion of each kind fetches it if needed.
+Then open a new shell. Values come from a cache that `gerrit config init` starts
+filling and `gerrit cache refresh` fills by hand; anything missing is fetched the
+first time it's completed.
 
 ```
 gerrit completion bash|zsh|fish
