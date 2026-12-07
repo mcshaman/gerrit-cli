@@ -12,6 +12,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/completion"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func newCompletionCmd() *cobra.Command {
@@ -27,8 +28,9 @@ func newCompletionCmd() *cobra.Command {
 			"  echo 'source <(gerrit completion zsh)' >> ~/.zshrc\n\n" +
 			"fish:\n" +
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish\n\n" +
-			"Then open a new shell. Values come from a cache that `gerrit cache refresh` fills;\n" +
-			"the first completion of each kind fetches it if needed.",
+			"Then open a new shell. Values come from a cache that `gerrit config init` starts\n" +
+			"filling and `gerrit cache refresh` fills by hand; anything missing is fetched the\n" +
+			"first time it's completed.",
 		Example: "  gerrit completion bash > ~/.local/share/bash-completion/completions/gerrit\n" +
 			"  source <(gerrit completion zsh)\n" +
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish",
@@ -89,25 +91,83 @@ func (st *state) connectionArgs() []string {
 // projectOf names the project whose branches to offer.
 func (st *state) complete(kind completion.Kind, projectOf func(*cobra.Command) string) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, _ []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		// Completion skips the persistent pre-run, so settle the settings here.
-		st.resolve(cmd)
-		project := ""
-		if kind == completion.Branches {
-			if project = projectOf(cmd); project == "" {
-				return nil, cobra.ShellCompDirectiveNoFileComp
-			}
-		}
-		src, err := st.completionSource()
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		items, err := src.Items(cmd.Context(), kind, project)
-		if err != nil {
-			cobra.CompDebugln(err.Error(), true)
+		items, ok := st.completionItems(cmd, kind, projectOf)
+		if !ok {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 		return completion.Matches(items, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
+}
+
+// completePaths is complete for names with folders: it offers one folder level at a time.
+func (st *state) completePaths(kind completion.Kind) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, _ []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		items, ok := st.completionItems(cmd, kind, nil)
+		if !ok {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		values, folders := completion.PathMatches(items, toComplete)
+		if folders {
+			return values, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
+		}
+		return values, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+// completionItems returns the values of kind to complete from, and starts fetching the
+// current repository's branches in the background if they aren't cached yet.
+func (st *state) completionItems(
+	cmd *cobra.Command,
+	kind completion.Kind,
+	projectOf func(*cobra.Command) string,
+) ([]completion.Item, bool) {
+	// Completion skips the persistent pre-run, so settle the settings here.
+	st.resolve(cmd)
+	project := ""
+	if kind == completion.Branches {
+		if project = projectOf(cmd); project == "" {
+			return nil, false
+		}
+	}
+	src, err := st.completionSource()
+	if err != nil {
+		return nil, false
+	}
+	if kind != completion.Branches {
+		if repo := st.repoProject(cmd.Context()); repo != "" {
+			src.Prefetch(completion.Branches, repo)
+		}
+	}
+	items, err := src.Items(cmd.Context(), kind, project)
+	if err != nil {
+		cobra.CompDebugln(err.Error(), true)
+		return nil, false
+	}
+	return items, true
+}
+
+// offerNothingByDefault makes every argument and flag value without a completion of its own
+// offer nothing, instead of Cobra's fallback to file names: no gerrit command takes a file.
+func offerNothingByDefault(cmd *cobra.Command) {
+	for _, sub := range cmd.Commands() {
+		offerNothingByDefault(sub)
+	}
+	if cmd.ValidArgsFunction == nil && len(cmd.ValidArgs) == 0 {
+		cmd.ValidArgsFunction = cobra.NoFileCompletions
+	}
+	cmd.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) { noFileFlag(cmd, f) })
+	cmd.PersistentFlags().VisitAll(func(f *pflag.Flag) { noFileFlag(cmd, f) })
+}
+
+func noFileFlag(cmd *cobra.Command, f *pflag.Flag) {
+	if f.Value.Type() == "bool" {
+		return
+	}
+	if _, ok := cmd.GetFlagCompletionFunc(f.Name); ok {
+		return
+	}
+	// Only fails for a flag that has a completion already.
+	_ = cmd.RegisterFlagCompletionFunc(f.Name, cobra.NoFileCompletions)
 }
 
 // completeFirstArg completes a command's single positional argument.
