@@ -17,6 +17,8 @@ PUT  accounts/bob    {"name":"Bob Example","email":"bob@example.com"}
 PUT  projects/demo             {"description":"Demo project","create_empty_commit":true,"branches":["main"]}
 PUT  projects/demo/branches/stable  {"revision":"main"}
 PUT  projects/tools%2Fcli      {"description":"Command-line helpers","create_empty_commit":true,"branches":["main"]}
+# Only the write-command tests touch this one, so the read tests' data stays put.
+PUT  projects/sandbox          {"description":"Changes the write-command tests update","create_empty_commit":true,"branches":["main"]}
 
 # Groups
 PUT  groups/Release%20Team                {"description":"People who cut releases"}
@@ -26,3 +28,6 @@ PUT  groups/Release%20Team/members/alice
 POST changes/  {"project":"demo","branch":"main","subject":"Add a progress bar","topic":"progress"}
 POST changes/  {"project":"demo","branch":"stable","subject":"Fix the login redirect"}
 POST changes/  {"project":"tools/cli","branch":"main","subject":"Document the flags"}
+POST changes/  {"project":"sandbox","branch":"main","subject":"Review me"}
+POST changes/  {"project":"sandbox","branch":"main","subject":"Abandon and restore me"}
+POST changes/  {"project":"sandbox","branch":"main","subject":"Submit me"}
