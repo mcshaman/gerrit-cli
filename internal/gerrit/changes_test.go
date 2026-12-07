@@ -135,3 +135,23 @@ func TestChangeFilterTermsErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryChangesCountsSizeFromFiles(t *testing.T) {
+	// Gerrit before 3.15 counts the commit message in its totals; the files don't.
+	reply := `{"number":1,"currentPatchSet":{"number":2,"sizeInsertions":19,"sizeDeletions":3,"files":[` +
+		`{"file":"/COMMIT_MSG","insertions":9},{"file":"README.md","insertions":3,"deletions":1},` +
+		`{"file":"src/bar.go","insertions":7,"deletions":2},{"file":"/PATCHSET_LEVEL"}]},` +
+		`"patchSets":[{"number":1,"sizeInsertions":4,"sizeDeletions":1}]}`
+	fake := gerrittest.New().Reply(reply, "query", "--format=JSON", "--", "change:1")
+	got, err := gerrit.QueryChanges(t.Context(), fake, []string{"change:1"}, false)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("QueryChanges() = %+v, %v", got, err)
+	}
+	if ps := got[0].CurrentPatchSet; ps.SizeInsertions != 10 || ps.SizeDeletions != 3 || len(ps.ChangedFiles()) != 2 {
+		t.Fatalf("current patch set = +%d -%d, %d files; want +10 -3, 2 files", ps.SizeInsertions, ps.SizeDeletions, len(ps.ChangedFiles()))
+	}
+	// Without --files, Gerrit's totals are all there is.
+	if ps := got[0].PatchSets[0]; ps.SizeInsertions != 4 || ps.SizeDeletions != 1 {
+		t.Fatalf("patch set 1 = +%d -%d, want Gerrit's +4 -1", ps.SizeInsertions, ps.SizeDeletions)
+	}
+}
