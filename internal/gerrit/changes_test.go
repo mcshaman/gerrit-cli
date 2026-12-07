@@ -15,7 +15,7 @@ const twoChanges = `{"project":"demo","branch":"main","id":"I1111","number":101,
 `
 
 func TestQueryChanges(t *testing.T) {
-	fake := gerrittest.New().Reply(twoChanges, "query", "--format=JSON", "status:open", "project:demo")
+	fake := gerrittest.New().Reply(twoChanges, "query", "--format=JSON", "--", "status:open", "project:demo")
 
 	got, err := gerrit.QueryChanges(t.Context(), fake, []string{"status:open", "project:demo"}, false)
 	if err != nil {
@@ -28,9 +28,9 @@ func TestQueryChanges(t *testing.T) {
 
 func TestQueryChangesErrors(t *testing.T) {
 	tests := map[string]*gerrittest.Fake{
-		"server error line": gerrittest.New().Reply(`{"type":"error","message":"bad query"}`+"\n", "query", "--format=JSON", "x:y"),
-		"not JSON":          gerrittest.New().Reply("oops\n", "query", "--format=JSON", "x:y"),
-		"transport":         gerrittest.New().Fail(errors.New("down"), "query", "--format=JSON", "x:y"),
+		"server error line": gerrittest.New().Reply(`{"type":"error","message":"bad query"}`+"\n", "query", "--format=JSON", "--", "x:y"),
+		"not JSON":          gerrittest.New().Reply("oops\n", "query", "--format=JSON", "--", "x:y"),
+		"transport":         gerrittest.New().Fail(errors.New("down"), "query", "--format=JSON", "--", "x:y"),
 	}
 	for name, fake := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -45,7 +45,7 @@ func TestQueryChangesErrors(t *testing.T) {
 }
 
 func detailArgs(id string) []string {
-	return []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "change:" + id}
+	return []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--", "change:" + id}
 }
 
 func TestGetChange(t *testing.T) {

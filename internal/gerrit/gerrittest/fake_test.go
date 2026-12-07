@@ -3,6 +3,7 @@ package gerrittest_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/gerrit/gerrittest"
@@ -28,5 +29,19 @@ func TestFake(t *testing.T) {
 	want := [][]string{{"ls-projects", "--prefix", "a b"}, {"version"}, {"review", "1,1"}}
 	if got := fake.Calls(); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("Calls() = %q, want %q", got, want)
+	}
+}
+
+func TestFakeBranches(t *testing.T) {
+	f := gerrittest.New().ReplyBranches("demo", "main", "stable")
+	got, err := f.Branches(t.Context(), "demo")
+	if err != nil || strings.Join(got, ",") != "main,stable" {
+		t.Fatalf("Branches(demo) = %q, %v", got, err)
+	}
+	if _, err := f.Branches(t.Context(), "other"); err == nil {
+		t.Fatal("Branches(other) error = nil, want an error for an unscripted project")
+	}
+	if calls := f.Calls(); len(calls) != 2 || calls[0][0] != "branches" {
+		t.Fatalf("Calls() = %q, want two branch listings", calls)
 	}
 }

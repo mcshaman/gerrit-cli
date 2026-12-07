@@ -104,6 +104,8 @@ func QueryChanges(ctx context.Context, c Client, terms []string, details bool) (
 	if details {
 		args = append(args, "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message")
 	}
+	// "--" ends the options, so a negated term such as "-is:wip" isn't taken for one.
+	args = append(args, "--")
 	args = append(args, terms...)
 	out, err := c.Run(ctx, args...)
 	if err != nil {

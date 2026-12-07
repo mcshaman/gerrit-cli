@@ -8,7 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -51,6 +55,61 @@ func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("%s on %s: %w", name, c.Host, err)
 	}
 	return stdout.Bytes(), nil
+}
+
+// Branches implements gerrit.Client with `git ls-remote --heads`, which reaches Gerrit
+// through the same ssh settings.
+func (c *Client) Branches(ctx context.Context, project string) ([]string, error) {
+	if c.Host == "" {
+		return nil, ErrNoHost
+	}
+	// The URL is one argument after "--", so git can't read it as an option.
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--heads", "--", c.RepoURL(project)) //nolint:gosec // see comment
+	cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND="+c.sshCommand(), "GIT_TERMINAL_PROMPT=0")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("list branches of %s on %s: %s: %w", project, c.Host, msg, err)
+		}
+		return nil, fmt.Errorf("list branches of %s on %s: %w", project, c.Host, err)
+	}
+	return ParseHeads(stdout.Bytes()), nil
+}
+
+// RepoURL is the ssh:// URL of a project, e.g. ssh://alice@review.example.com:29418/tools/cli.
+func (c *Client) RepoURL(project string) string {
+	u := url.URL{Scheme: "ssh", Host: c.Host, Path: "/" + project}
+	if c.Port != 0 {
+		u.Host = net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	}
+	if c.User != "" {
+		u.User = url.User(c.User)
+	}
+	return u.String()
+}
+
+// sshCommand is the ssh git runs: the same binary and options as Run, quoted for git's shell.
+func (c *Client) sshCommand() string {
+	bin := c.Binary
+	if bin == "" {
+		bin = "ssh"
+	}
+	return Quote(bin) + " -o BatchMode=yes -o ConnectTimeout=10"
+}
+
+// ParseHeads reads `git ls-remote --heads` output and returns the branch names, sorted.
+func ParseHeads(out []byte) []string {
+	names := []string{}
+	for line := range strings.Lines(string(out)) {
+		_, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if name, isHead := strings.CutPrefix(ref, "refs/heads/"); ok && isHead {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Args returns the ssh arguments that run `gerrit <args…>` on the host.

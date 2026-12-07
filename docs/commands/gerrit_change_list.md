@@ -7,7 +7,8 @@ List changes
 Lists changes, newest first. Inside a git repository cloned from the configured
 Gerrit server, only changes for that project are listed unless --project or
 --all-projects is given. Extra arguments are passed to Gerrit as search
-operators (see Gerrit's "Searching Changes" documentation).
+operators (see Gerrit's "Searching Changes" documentation); put -- before
+negated ones such as -is:wip.
 
 ```
 gerrit change list [search operators...] [flags]
@@ -20,6 +21,7 @@ gerrit change list [search operators...] [flags]
   gerrit change list --reviewer self --all-projects
   gerrit change list --status merged --limit 10
   gerrit change list is:wip label:Verified=-1
+  gerrit change list -- -is:wip
 ```
 
 ### Options
