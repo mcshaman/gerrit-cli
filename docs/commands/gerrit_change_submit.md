@@ -10,6 +10,7 @@ gerrit change submit <number|Change-Id> [flags]
 
 ```
   gerrit change submit 12345
+  gerrit change submit 12345 --yes
   gerrit change submit 12345 --dry-run
 ```
 

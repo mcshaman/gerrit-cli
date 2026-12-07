@@ -6,6 +6,13 @@ Show the settings in effect and where each one comes from
 gerrit config show [flags]
 ```
 
+### Examples
+
+```
+  gerrit config show
+  GERRIT_HOST=review.example.com gerrit config show --json
+```
+
 ### Options
 
 ```

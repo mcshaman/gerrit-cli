@@ -16,6 +16,8 @@ func newCacheCmd(st *state) *cobra.Command {
 		Long: "Shell completion reads projects, groups, people, branches and your open changes\n" +
 			"from a cache in ~/.cache/gerrit-cli (or $GERRIT_CACHE_DIR). Entries older than a\n" +
 			"day (5 minutes for changes) are refreshed in the background as you complete.",
+		Example: "  gerrit cache refresh\n" +
+			"  gerrit cache clear",
 	}
 	cmd.AddCommand(newCacheRefreshCmd(st), newCacheClearCmd(st))
 	return cmd
@@ -87,9 +89,10 @@ func newCacheRefreshCmd(st *state) *cobra.Command {
 
 func newCacheClearCmd(st *state) *cobra.Command {
 	return &cobra.Command{
-		Use:   "clear",
-		Short: "Delete the completion cache for every server",
-		Args:  cobra.NoArgs,
+		Use:     "clear",
+		Short:   "Delete the completion cache for every server",
+		Example: "  gerrit cache clear",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := st.deps.CacheDir()
 			if err != nil {

@@ -18,6 +18,8 @@ func newConfigCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Set up and show connection settings",
+		Example: "  gerrit config init --host review.example.com\n" +
+			"  gerrit config show",
 	}
 	cmd.AddCommand(newConfigInitCmd(st), newConfigShowCmd(st))
 	return cmd
@@ -93,7 +95,9 @@ func newConfigShowCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show",
 		Short: "Show the settings in effect and where each one comes from",
-		Args:  cobra.NoArgs,
+		Example: "  gerrit config show\n" +
+			"  GERRIT_HOST=review.example.com gerrit config show --json",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if st.err != nil {
 				return st.err

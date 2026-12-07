@@ -2,6 +2,14 @@
 
 Find, inspect and update changes
 
+### Examples
+
+```
+  gerrit change list --owner self
+  gerrit change view 12345
+  gerrit change submit 12345
+```
+
 ### Options
 
 ```

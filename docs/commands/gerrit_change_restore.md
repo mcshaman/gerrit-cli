@@ -10,7 +10,7 @@ gerrit change restore <number|Change-Id> [flags]
 
 ```
   gerrit change restore 12345
-  gerrit change restore 12345 --dry-run
+  gerrit change restore 12345 -m "Still needed after all" --dry-run
 ```
 
 ### Options
