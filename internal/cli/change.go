@@ -31,6 +31,7 @@ func newChangeListCmd(st *state) *cobra.Command {
 	var (
 		f           gerrit.ChangeFilter
 		allProjects bool
+		allBranches bool
 		asJSON      bool
 	)
 	cmd := &cobra.Command{
@@ -38,8 +39,9 @@ func newChangeListCmd(st *state) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List changes",
 		Long: "Lists changes, newest first. Inside a git repository cloned from the configured\n" +
-			"Gerrit server, only changes for that project are listed unless --project or\n" +
-			"--all-projects is given. Extra arguments are passed to Gerrit as search\n" +
+			"Gerrit server, only changes for that project, and for the branch the current\n" +
+			"branch tracks, are listed unless --project, --branch, --all-projects or\n" +
+			"--all-branches says otherwise. Extra arguments are passed to Gerrit as search\n" +
 			"operators (see Gerrit's \"Searching Changes\" documentation); put -- before\n" +
 			"negated ones such as -is:wip.",
 		Example: "  gerrit change list --owner self\n" +
@@ -53,14 +55,8 @@ func newChangeListCmd(st *state) *cobra.Command {
 				return err
 			}
 			f.Extra = args
-			if f.Project == "" && !allProjects {
-				if p := st.repoProject(cmd.Context()); p != "" {
-					f.Project = p
-					if !asJSON {
-						fmt.Fprintf(cmd.ErrOrStderr(),
-							"Showing changes for project %s (current repo); use --all-projects for every project.\n", p)
-					}
-				}
+			if note := st.defaultToRepo(cmd, &f, allProjects, allBranches); note != "" && !asJSON {
+				fmt.Fprint(cmd.ErrOrStderr(), note+"\n")
 			}
 			terms, err := f.Terms()
 			if err != nil {
@@ -97,6 +93,7 @@ func newChangeListCmd(st *state) *cobra.Command {
 	fl.StringVarP(&f.Status, "status", "s", "open", "open, merged, abandoned, closed or all")
 	fl.IntVarP(&f.Limit, "limit", "n", 25, "list at most this many changes (0 for the server's limit)")
 	fl.BoolVarP(&allProjects, "all-projects", "A", false, "don't limit the list to the current repository's project")
+	fl.BoolVar(&allBranches, "all-branches", false, "don't limit the list to the branch the current branch tracks")
 	fl.BoolVar(&asJSON, "json", false, "print JSON")
 	_ = cmd.RegisterFlagCompletionFunc("owner", st.complete(completion.Accounts, nil))
 	_ = cmd.RegisterFlagCompletionFunc("reviewer", st.complete(completion.Accounts, nil))
@@ -105,6 +102,26 @@ func newChangeListCmd(st *state) *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("status",
 		cobra.FixedCompletions([]string{"open", "merged", "abandoned", "closed", "all"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+// defaultToRepo fills in the filter's project and branch from the current repository where
+// the user didn't give them, and returns a note saying so ("" when nothing was filled in).
+func (st *state) defaultToRepo(cmd *cobra.Command, f *gerrit.ChangeFilter, allProjects, allBranches bool) string {
+	if f.Project != "" || allProjects {
+		return ""
+	}
+	ctx := cmd.Context()
+	if f.Project = st.repoProject(ctx); f.Project == "" {
+		return ""
+	}
+	if f.Branch != "" || allBranches {
+		return fmt.Sprintf("Showing changes for project %s (current repo); use --all-projects for every project.", f.Project)
+	}
+	if f.Branch = st.repoBranch(ctx); f.Branch == "" {
+		return fmt.Sprintf("Showing changes for project %s (current repo); use --all-projects for every project.", f.Project)
+	}
+	return fmt.Sprintf("Showing changes for project %s, branch %s (current repo); "+
+		"use --all-branches or --all-projects to see more.", f.Project, f.Branch)
 }
 
 func newChangeViewCmd(st *state) *cobra.Command {

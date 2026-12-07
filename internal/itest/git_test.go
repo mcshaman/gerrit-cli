@@ -180,3 +180,11 @@ func TestOpenPrint(t *testing.T) {
 		t.Fatalf("open --print = %q, want the change's address", out)
 	}
 }
+
+func TestChangeListDefaultsToRepoBranch(t *testing.T) {
+	cloneSandbox(t)
+	stderr := gerritStderr(t, "change", "list")
+	if !strings.Contains(stderr, "project sandbox, branch main") {
+		t.Fatalf("change list in a sandbox clone: stderr %q, want the project and branch", stderr)
+	}
+}

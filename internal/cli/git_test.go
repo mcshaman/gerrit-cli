@@ -170,3 +170,57 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("open without a URL: error = %v, want a hint about canonicalWebUrl", res.err)
 	}
 }
+
+func TestChangeListRepoBranch(t *testing.T) {
+	tests := []struct {
+		name     string
+		tracking *gitrepo.Upstream
+		args     []string
+		terms    []string
+		note     string
+	}{
+		{
+			name:     "project and branch",
+			tracking: &gitrepo.Upstream{Remote: "origin", Branch: "main"},
+			terms:    []string{"project:demo", "branch:main"},
+			note:     "project demo, branch main (current repo); use --all-branches or --all-projects",
+		},
+		{
+			name:     "--all-branches",
+			tracking: &gitrepo.Upstream{Remote: "origin", Branch: "main"},
+			args:     []string{"--all-branches"},
+			terms:    []string{"project:demo"},
+			note:     "project demo (current repo); use --all-projects",
+		},
+		{
+			name:     "--branch wins",
+			tracking: &gitrepo.Upstream{Remote: "origin", Branch: "main"},
+			args:     []string{"--branch", "stable"},
+			terms:    []string{"project:demo", "branch:stable"},
+			note:     "project demo (current repo)",
+		},
+		{
+			name:     "upstream on another remote",
+			tracking: &gitrepo.Upstream{Remote: "github", Branch: "main"},
+			terms:    []string{"project:demo"},
+			note:     "project demo (current repo)",
+		},
+		{
+			name:  "no upstream",
+			terms: []string{"project:demo"},
+			note:  "project demo (current repo)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := demoClone(t)
+			e.git.Tracking = tt.tracking
+			query := append(append([]string{"query", "--format=JSON", "--", "status:open"}, tt.terms...), "limit:25")
+			e.fake.Reply(fixture(t, "changes.json"), query...)
+			res := e.mustRun(t, "", append([]string{"change", "list", "--host", "review.example.com"}, tt.args...)...)
+			if !strings.Contains(res.stderr, tt.note) {
+				t.Fatalf("change list stderr = %q, want it to contain %q", res.stderr, tt.note)
+			}
+		})
+	}
+}
