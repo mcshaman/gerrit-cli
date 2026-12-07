@@ -24,6 +24,9 @@ type env struct {
 	configPath string
 	remote     string // origin URL of the "current repository"; empty means not in a repo
 	stdin      string
+	cacheDir   string
+	now        time.Time
+	refreshes  [][]string // background refreshes started, by their arguments
 }
 
 type result struct {
@@ -40,7 +43,13 @@ func newEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 	}
-	return &env{fake: gerrittest.New(), configPath: filepath.Join(t.TempDir(), "config.yaml")}
+	dir := t.TempDir()
+	return &env{
+		fake:       gerrittest.New(),
+		configPath: filepath.Join(dir, "config.yaml"),
+		cacheDir:   filepath.Join(dir, "cache"),
+		now:        time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC),
+	}
 }
 
 func (e *env) writeConfig(t *testing.T, content string) {
@@ -66,6 +75,12 @@ func (e *env) run(t *testing.T, args ...string) result {
 			return e.remote, nil
 		},
 		Location: time.UTC,
+		CacheDir: func() (string, error) { return e.cacheDir, nil },
+		Now:      func() time.Time { return e.now },
+		StartRefresh: func(args []string) error {
+			e.refreshes = append(e.refreshes, args)
+			return nil
+		},
 	}
 	root := cli.NewRootCmd(deps)
 	var stdout, stderr bytes.Buffer

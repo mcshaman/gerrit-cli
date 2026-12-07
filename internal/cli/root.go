@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mcshaman/gerrit-cli/internal/cache"
 	"github.com/mcshaman/gerrit-cli/internal/config"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
@@ -37,6 +38,10 @@ type Deps struct {
 	ConfigPath   func() (string, error)
 	GitRemoteURL func(ctx context.Context, remote string) (string, error)
 	Location     *time.Location
+	CacheDir     func() (string, error)
+	Now          func() time.Time
+	// StartRefresh runs gerrit with args in the background without waiting for it.
+	StartRefresh func(args []string) error
 }
 
 // DefaultDeps connects through the system ssh binary and reads the user's config file.
@@ -48,6 +53,9 @@ func DefaultDeps() Deps {
 		ConfigPath:   config.DefaultPath,
 		GitRemoteURL: gitrepo.RemoteURL,
 		Location:     time.Local,
+		CacheDir:     cache.DefaultDir,
+		Now:          time.Now,
+		StartRefresh: startDetached,
 	}
 }
 
@@ -89,6 +97,8 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		DisableAutoGenTag: true,
+		// Our own completion command replaces Cobra's, which also offers PowerShell.
+		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
 			st.resolve(cmd)
 		},
@@ -105,6 +115,8 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		newProjectCmd(st),
 		newChangeCmd(st),
 		newGroupCmd(st),
+		newCacheCmd(st),
+		newCompletionCmd(),
 	)
 	return root
 }
