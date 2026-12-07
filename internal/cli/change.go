@@ -36,11 +36,13 @@ func newChangeListCmd(st *state) *cobra.Command {
 		Long: "Lists changes, newest first. Inside a git repository cloned from the configured\n" +
 			"Gerrit server, only changes for that project are listed unless --project or\n" +
 			"--all-projects is given. Extra arguments are passed to Gerrit as search\n" +
-			"operators (see Gerrit's \"Searching Changes\" documentation).",
+			"operators (see Gerrit's \"Searching Changes\" documentation); put -- before\n" +
+			"negated ones such as -is:wip.",
 		Example: "  gerrit change list --owner self\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change list --status merged --limit 10\n" +
-			"  gerrit change list is:wip label:Verified=-1",
+			"  gerrit change list is:wip label:Verified=-1\n" +
+			"  gerrit change list -- -is:wip",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {

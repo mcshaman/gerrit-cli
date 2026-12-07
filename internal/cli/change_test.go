@@ -26,11 +26,11 @@ const changeDetail = `{"project":"tools/cli","branch":"main","topic":"progress",
 {"type":"stats","rowCount":1,"runTimeMilliseconds":5,"moreChanges":false}
 `
 
-var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message"}
+var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--"}
 
 func TestChangeList(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:open", "limit:25")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:open", "limit:25")
 	res := e.mustRun(t, "change_list", "change", "list", "--host", "review.example.com")
 	if res.stderr != "" {
 		t.Fatalf("change list stderr = %q, want nothing outside a repository", res.stderr)
@@ -39,16 +39,16 @@ func TestChangeList(t *testing.T) {
 
 func TestChangeListFilters(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:merged", "owner:self", `reviewer:"Carol Example"`,
-		"project:tools/cli", "branch:main", "topic:progress", "is:wip", "limit:5")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:merged", "owner:self", `reviewer:"Carol Example"`,
+		"project:tools/cli", "branch:main", "topic:progress", "-is:wip", "limit:5")
 	e.mustRun(t, "", "change", "ls", "--host", "review.example.com", "-s", "merged", "-o", "self",
-		"-r", "Carol Example", "-p", "tools/cli", "-b", "main", "-t", "progress", "-n", "5", "is:wip")
+		"-r", "Carol Example", "-p", "tools/cli", "-b", "main", "-t", "progress", "-n", "5", "--", "-is:wip")
 }
 
 func TestChangeListCurrentRepo(t *testing.T) {
 	e := newEnv(t)
 	e.remote = "ssh://alice@review.example.com:29418/tools/cli"
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:open", "project:tools/cli", "limit:25")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:open", "project:tools/cli", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
 	if !strings.Contains(res.stderr, "project tools/cli (current repo)") {
 		t.Fatalf("change list stderr = %q, want a note about the current repo", res.stderr)
@@ -58,9 +58,9 @@ func TestChangeListCurrentRepo(t *testing.T) {
 	if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--json"); res.stderr != "" {
 		t.Fatalf("change list --json stderr = %q, want nothing", res.stderr)
 	}
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:open", "limit:25")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:open", "limit:25")
 	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--all-projects")
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:open", "project:web/frontend", "limit:25")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:open", "project:web/frontend", "limit:25")
 	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--project", "web/frontend")
 
 	// A remote on another server is ignored.
@@ -70,10 +70,10 @@ func TestChangeListCurrentRepo(t *testing.T) {
 
 func TestChangeListJSONAndEmpty(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(changeList, "query", "--format=JSON", "status:open", "limit:25")
+	e.fake.Reply(changeList, "query", "--format=JSON", "--", "status:open", "limit:25")
 	e.mustRun(t, "change_list_json", "change", "list", "--host", "review.example.com", "--json")
 
-	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "status:abandoned", "limit:25")
+	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "status:abandoned", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--status", "abandoned")
 	if res.stdout != "" || !strings.Contains(res.stderr, "No matching changes") {
 		t.Fatalf("change list = %q, stderr %q; want only a note on stderr", res.stdout, res.stderr)

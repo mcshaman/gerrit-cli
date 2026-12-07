@@ -72,7 +72,7 @@ gerrit group members "Release Team"
 Inside a git repository cloned from the configured server, `change list` shows only that
 project's changes; pass `--project` or `--all-projects` (`-A`) to change that. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
-`gerrit change list is:wip`.
+`gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
 
 Every read command takes `--json` for scripting, e.g.
 `gerrit project list --json | jq -r '.[].name'`.
