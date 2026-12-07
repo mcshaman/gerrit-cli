@@ -2,4 +2,4 @@
 /.gerrit-dev/
 /bin/
 /dist/
-/man/
+/build/

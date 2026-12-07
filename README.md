@@ -13,23 +13,47 @@ Gerrit over ssh, `gerrit` works with no extra credentials. Linux only.
 
 ## Install
 
-Requires Go 1.27 or later:
+On Ubuntu or Debian, download the `.deb` for your machine (amd64 or arm64) from
+[GitHub Releases](https://github.com/mcshaman/gerrit-cli/releases) (from v0.10.0) and install
+it:
+
+```sh
+sudo apt install ./gerrit-cli_0.10.0_amd64.deb
+```
+
+That installs `gerrit` in `/usr/bin` with its man pages (`man gerrit`, `man gerrit-change-list`)
+and shell completion for bash, zsh and fish; open a new shell to use it. To upgrade, install a
+newer `.deb` the same way.
+
+On other Linux systems, take the binary and man pages from the `.tar.gz` archive instead and
+set up [shell completion](#shell-completion) yourself (the archive's `completions/` folder has
+the scripts):
+
+```sh
+tar -xzf gerrit-cli_0.10.0_linux_amd64.tar.gz gerrit man
+install -m 755 gerrit ~/.local/bin/
+install -m 644 -D -t ~/.local/share/man/man1 man/man1/*.1
+```
+
+Or build it with Go 1.27 or later:
 
 ```sh
 go install github.com/mcshaman/gerrit-cli/cmd/gerrit@latest
 ```
 
-Or download a prebuilt Linux binary (amd64 or arm64) from
-[GitHub Releases](https://github.com/mcshaman/gerrit-cli/releases) (from v0.2.0) and put it on
-your `PATH`:
+Only keep one: a copy in `~/.local/bin` or `~/go/bin` usually comes before `/usr/bin` on your
+`PATH` and hides the package's.
+
+### Uninstall
 
 ```sh
-tar -xzf gerrit-cli_*_linux_amd64.tar.gz gerrit man
-install -m 755 gerrit ~/.local/bin/
-install -m 644 -D -t ~/.local/share/man/man1 man/man1/*.1
+sudo apt remove gerrit-cli
 ```
 
-The archives include man pages from v0.8.0 (`man gerrit`, `man gerrit-change-list`).
+For the archive, delete `~/.local/bin/gerrit`, `~/.local/share/man/man1/gerrit*.1` and the
+completion setup; for `go install`, `~/go/bin/gerrit`. Your settings and the completion cache
+stay in your home folder either way; to start completely afresh, also run
+`rm -rf ~/.config/gerrit-cli ~/.cache/gerrit-cli`.
 
 ## Setup
 
@@ -114,8 +138,9 @@ Every command has examples in `gerrit <command> --help`. Full reference:
 ## Shell completion
 
 `gerrit` completes commands and flags, and also project, branch and group names, people
-(`--owner`, `--reviewer`, `--member`) and the numbers of your open changes. Install the script
-for your shell, then open a new shell:
+(`--owner`, `--reviewer`, `--member`) and the numbers of your open changes. The `.deb`
+package sets it up for bash, zsh and fish. Otherwise install the script for your shell, then
+open a new shell:
 
 ```sh
 # bash (needs the bash-completion package)
