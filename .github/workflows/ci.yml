@@ -7,6 +7,8 @@ on:
   # Nightly, so a new Gerrit image or a flaky integration test shows up without a push.
   schedule:
     - cron: "0 17 * * *"
+  # Run by hand from the Actions tab, e.g. to check a new Gerrit release right away.
+  workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the run in progress.
 concurrency:
@@ -67,3 +69,22 @@ jobs:
 
       - name: Integration tests
         run: scripts/itest.sh
+
+  # Gerrit upgrades can change what the server sends; this catches it before users do.
+  latest-gerrit:
+    name: Integration tests (newest Gerrit)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Integration and golden tests on the newest Gerrit image
+        run: scripts/itest_latest.sh
