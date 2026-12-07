@@ -1,0 +1,33 @@
+## gerrit reviewer remove
+
+Remove reviewers from a change
+
+```
+gerrit reviewer remove <number|Change-Id> <reviewer>... [flags]
+```
+
+### Examples
+
+```
+  gerrit reviewer remove 12345 bob
+```
+
+### Options
+
+```
+      --dry-run   print the ssh command instead of running it
+  -h, --help      help for remove
+```
+
+### Options inherited from parent commands
+
+```
+      --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
+      --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
+      --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
+```
+
+### SEE ALSO
+
+* [gerrit reviewer](gerrit_reviewer.md)	 - Add or remove a change's reviewers
+

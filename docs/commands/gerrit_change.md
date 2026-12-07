@@ -1,6 +1,6 @@
 ## gerrit change
 
-Find and inspect changes
+Find, inspect and update changes
 
 ### Options
 
@@ -19,6 +19,10 @@ Find and inspect changes
 ### SEE ALSO
 
 * [gerrit](gerrit.md)	 - Work with Gerrit code review from the command line
+* [gerrit change abandon](gerrit_change_abandon.md)	 - Abandon a change
 * [gerrit change list](gerrit_change_list.md)	 - List changes
+* [gerrit change restore](gerrit_change_restore.md)	 - Restore an abandoned change
+* [gerrit change submit](gerrit_change_submit.md)	 - Submit a change so it merges
+* [gerrit change topic](gerrit_change_topic.md)	 - Set or remove a change's topic
 * [gerrit change view](gerrit_change_view.md)	 - Show a change: status, votes, reviewers, files and comments
 
