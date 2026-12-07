@@ -5,8 +5,9 @@ List changes
 ### Synopsis
 
 Lists changes, newest first. Inside a git repository cloned from the configured
-Gerrit server, only changes for that project are listed unless --project or
---all-projects is given. Extra arguments are passed to Gerrit as search
+Gerrit server, only changes for that project, and for the branch the current
+branch tracks, are listed unless --project, --branch, --all-projects or
+--all-branches says otherwise. Extra arguments are passed to Gerrit as search
 operators (see Gerrit's "Searching Changes" documentation); put -- before
 negated ones such as -is:wip.
 
@@ -27,6 +28,7 @@ gerrit change list [search operators...] [flags]
 ### Options
 
 ```
+      --all-branches      don't limit the list to the branch the current branch tracks
   -A, --all-projects      don't limit the list to the current repository's project
   -b, --branch string     only changes targeting this branch
   -h, --help              help for list

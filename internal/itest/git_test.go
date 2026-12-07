@@ -1,0 +1,190 @@
+//go:build integration
+
+package itest_test
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
+	"github.com/mcshaman/gerrit-cli/internal/config"
+	"github.com/mcshaman/gerrit-cli/internal/sshexec"
+)
+
+// cloneSandbox clones the sandbox project into a temporary directory and makes it the
+// current directory, as a user's checkout would be.
+func cloneSandbox(t *testing.T) string {
+	t.Helper()
+	settings, _, err := config.Load(os.Getenv("GERRIT_CONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// git reaches Gerrit with the same ssh command the CLI uses.
+	t.Setenv("GIT_SSH_COMMAND", settings.SSHCommand)
+	server := &sshexec.Client{Host: settings.Host, Port: settings.Port, User: settings.User}
+	dir := filepath.Join(t.TempDir(), "sandbox")
+	runGit(t, "", "clone", "--quiet", server.RepoURL("sandbox"), dir)
+	for _, kv := range [][2]string{{"user.name", "Administrator"}, {"user.email", "admin@example.com"}, {"commit.gpgsign", "false"}} {
+		runGit(t, dir, "config", kv[0], kv[1])
+	}
+	t.Chdir(dir)
+	return dir
+}
+
+// runGit runs git in dir and returns its output; it fails the test on an error.
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commit adds a file and commits it with a Change-Id, as Gerrit's commit-msg hook would.
+func commit(t *testing.T, dir, subject string) {
+	t.Helper()
+	id := make([]byte, 20)
+	if _, err := rand.Read(id); err != nil {
+		t.Fatal(err)
+	}
+	name := strings.ReplaceAll(strings.ToLower(subject), " ", "-") + ".txt"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(subject+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", name)
+	runGit(t, dir, "commit", "--quiet", "-m", subject+"\n\nChange-Id: I"+hex.EncodeToString(id))
+}
+
+// gerritStderr runs the CLI and returns what it printed on stderr, where git's and
+// Gerrit's messages go; it fails the test on an error.
+func gerritStderr(t *testing.T, args ...string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Execute(t.Context(), args, &stdout, &stderr); code != 0 {
+		t.Fatalf("gerrit %s: exit %d: %s", strings.Join(args, " "), code, stderr.String())
+	}
+	return stderr.String()
+}
+
+func TestPush(t *testing.T) {
+	dir := cloneSandbox(t)
+	commit(t, dir, "Push me")
+
+	out := gerrit(t, "push", "--topic", "pushed", "-r", "alice", "--hashtag", "from-cli", "--wip", "--dry-run")
+	want := "git push -o topic=pushed -o r=alice -o hashtag=from-cli -o wip -- origin HEAD:refs/for/main\n"
+	if out != want {
+		t.Fatalf("push --dry-run = %q, want %q", out, want)
+	}
+
+	// The branch comes from the clone's upstream, origin/main.
+	stderr := gerritStderr(t, "push", "--topic", "pushed", "-r", "alice", "--hashtag", "from-cli", "--wip")
+	number := sandboxChange(t, "Push me")
+	if !strings.Contains(stderr, "/c/sandbox/+/"+number) {
+		t.Errorf("push output = %q, want Gerrit's link to change %s", stderr, number)
+	}
+	ch := decode[struct {
+		Topic        string
+		WIP          bool
+		Hashtags     []string
+		Branch       string
+		AllReviewers []struct{ Username string }
+	}](t, gerrit(t, "change", "view", number, "--json"))
+	if ch.Topic != "pushed" || !ch.WIP || !slices.Contains(ch.Hashtags, "from-cli") || ch.Branch != "main" {
+		t.Errorf("pushed change = %+v, want topic pushed, WIP, hashtag from-cli on main", ch)
+	}
+	if !slices.ContainsFunc(ch.AllReviewers, func(r struct{ Username string }) bool { return r.Username == "alice" }) {
+		t.Errorf("reviewers = %+v, want alice", ch.AllReviewers)
+	}
+}
+
+func TestPushWithoutUpstream(t *testing.T) {
+	dir := cloneSandbox(t)
+	runGit(t, dir, "switch", "--quiet", "--create", "local-only", "--no-track")
+	if msg := gerritFails(t, "push"); !strings.Contains(msg, "pass --branch") {
+		t.Fatalf("push without upstream: %q, want a hint to pass --branch", msg)
+	}
+}
+
+func TestCheckoutAndPushNewPatchSet(t *testing.T) {
+	dir := cloneSandbox(t)
+	number := sandboxChange(t, "Check me out")
+	revision := decode[struct {
+		CurrentPatchSet struct{ Revision string }
+	}](t, gerrit(t, "change", "view", number, "--json")).CurrentPatchSet.Revision
+
+	gerritStderr(t, "checkout", number)
+	branch := "change/" + number + "/1"
+	if got := runGit(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); got != branch {
+		t.Fatalf("branch after checkout = %q, want %q", got, branch)
+	}
+	if got := runGit(t, dir, "rev-parse", "HEAD"); got != revision {
+		t.Fatalf("HEAD after checkout = %s, want patch set 1 (%s)", got, revision)
+	}
+	if got := runGit(t, dir, "rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/main" {
+		t.Fatalf("upstream after checkout = %q, want origin/main", got)
+	}
+
+	// Checking it out again just switches to the branch.
+	runGit(t, dir, "switch", "--quiet", "main")
+	if out := gerrit(t, "checkout", number, "--dry-run"); out != "git switch -- "+branch+"\n" {
+		t.Fatalf("second checkout --dry-run = %q, want only a switch", out)
+	}
+	gerritStderr(t, "checkout", number)
+
+	// Amending and pushing from the branch uploads patch set 2 of the same change.
+	if err := os.WriteFile(filepath.Join(dir, "checked-out.txt"), []byte("amended\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "checked-out.txt")
+	runGit(t, dir, "commit", "--quiet", "--amend", "--no-edit")
+	gerritStderr(t, "push")
+	ps := decode[struct {
+		CurrentPatchSet struct{ Number int }
+	}](t, gerrit(t, "change", "view", number, "--json")).CurrentPatchSet.Number
+	if ps != 2 {
+		t.Fatalf("patch set after push = %d, want 2", ps)
+	}
+
+	// Patch set 1's branch now holds the amended commit, so checking patch set 1 out again
+	// stops rather than switching to it; --force resets the branch to patch set 1.
+	if msg := gerritFails(t, "checkout", number, "--patch-set", "1"); !strings.Contains(msg, "pass --force") {
+		t.Fatalf("checkout of a moved branch: %q, want a hint about --force", msg)
+	}
+	gerritStderr(t, "checkout", number, "--patch-set", "1", "--force")
+	if got := runGit(t, dir, "rev-parse", "HEAD"); got != revision {
+		t.Fatalf("HEAD after checking out patch set 1 = %s, want %s", got, revision)
+	}
+}
+
+func TestCheckoutOtherProject(t *testing.T) {
+	cloneSandbox(t)
+	// Change 1 is in demo, not sandbox.
+	if msg := gerritFails(t, "checkout", "1"); !strings.Contains(msg, "is in project demo") {
+		t.Fatalf("checkout of a demo change in a sandbox clone: %q, want a project mismatch", msg)
+	}
+}
+
+func TestOpenPrint(t *testing.T) {
+	number := sandboxChange(t, "Check me out")
+	if out := gerrit(t, "open", number, "--print"); !strings.Contains(out, "/c/sandbox/+/"+number) {
+		t.Fatalf("open --print = %q, want the change's address", out)
+	}
+}
+
+func TestChangeListDefaultsToRepoBranch(t *testing.T) {
+	cloneSandbox(t)
+	stderr := gerritStderr(t, "change", "list")
+	if !strings.Contains(stderr, "project sandbox, branch main") {
+		t.Fatalf("change list in a sandbox clone: stderr %q, want the project and branch", stderr)
+	}
+}
