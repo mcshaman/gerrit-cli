@@ -1,0 +1,20 @@
+[
+  {
+    "name": "All-Projects",
+    "state": "ACTIVE",
+    "description": "Access inherited by all other projects."
+  },
+  {
+    "name": "archive/old-site",
+    "state": "READ_ONLY"
+  },
+  {
+    "name": "tools/cli",
+    "state": "ACTIVE",
+    "description": "Command-line helpers"
+  },
+  {
+    "name": "web/frontend",
+    "state": "ACTIVE"
+  }
+]

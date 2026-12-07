@@ -9,12 +9,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newVersionCmd(opts *Options, deps Deps) *cobra.Command {
+func newVersionCmd(st *state) *cobra.Command {
 	var clientOnly bool
 	cmd := &cobra.Command{
 		Use:   "version",
 		Short: "Print the CLI version and the Gerrit server's version",
-		Example: "  gerrit version --host review.example.com\n" +
+		Example: "  gerrit version\n" +
+			"  gerrit version --host review.example.com\n" +
 			"  gerrit version --client",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -23,15 +24,19 @@ func newVersionCmd(opts *Options, deps Deps) *cobra.Command {
 			if clientOnly {
 				return nil
 			}
-			if opts.Host == "" {
-				fmt.Fprint(out, "server: not configured (pass --host or set GERRIT_HOST)\n")
+			if st.err == nil && st.opts.Host == "" {
+				fmt.Fprint(out, "server: not configured (run `gerrit config init` or pass --host)\n")
 				return nil
 			}
-			v, err := gerrit.ServerVersion(cmd.Context(), deps.NewClient(*opts))
+			c, err := st.client()
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "server: Gerrit %s at %s\n", v, opts.Host)
+			v, err := gerrit.ServerVersion(cmd.Context(), c)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "server: Gerrit %s at %s\n", v, st.opts.Host)
 			return nil
 		},
 	}

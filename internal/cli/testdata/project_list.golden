@@ -1,0 +1,5 @@
+NAME              STATE
+All-Projects      ACTIVE
+archive/old-site  READ_ONLY
+tools/cli         ACTIVE
+web/frontend      ACTIVE

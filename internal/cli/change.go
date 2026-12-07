@@ -1,0 +1,265 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mcshaman/gerrit-cli/internal/gerrit"
+	"github.com/mcshaman/gerrit-cli/internal/output"
+
+	"github.com/spf13/cobra"
+)
+
+func newChangeCmd(st *state) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "change",
+		Short: "Find and inspect changes",
+	}
+	cmd.AddCommand(newChangeListCmd(st), newChangeViewCmd(st))
+	return cmd
+}
+
+func newChangeListCmd(st *state) *cobra.Command {
+	var (
+		f           gerrit.ChangeFilter
+		allProjects bool
+		asJSON      bool
+	)
+	cmd := &cobra.Command{
+		Use:     "list [search operators...]",
+		Aliases: []string{"ls"},
+		Short:   "List changes",
+		Long: "Lists changes, newest first. Inside a git repository cloned from the configured\n" +
+			"Gerrit server, only changes for that project are listed unless --project or\n" +
+			"--all-projects is given. Extra arguments are passed to Gerrit as search\n" +
+			"operators (see Gerrit's \"Searching Changes\" documentation).",
+		Example: "  gerrit change list --owner self\n" +
+			"  gerrit change list --reviewer self --all-projects\n" +
+			"  gerrit change list --status merged --limit 10\n" +
+			"  gerrit change list is:wip label:Verified=-1",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := st.client()
+			if err != nil {
+				return err
+			}
+			f.Extra = args
+			if f.Project == "" && !allProjects {
+				if p := st.repoProject(cmd.Context()); p != "" {
+					f.Project = p
+					if !asJSON {
+						fmt.Fprintf(cmd.ErrOrStderr(),
+							"Showing changes for project %s (current repo); use --all-projects for every project.\n", p)
+					}
+				}
+			}
+			terms, err := f.Terms()
+			if err != nil {
+				return err
+			}
+			changes, err := gerrit.QueryChanges(cmd.Context(), c, terms, false)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				return output.JSON(out, changes)
+			}
+			if len(changes) == 0 {
+				fmt.Fprint(cmd.ErrOrStderr(), "No matching changes.\n")
+				return nil
+			}
+			rows := make([][]string, len(changes))
+			for i, ch := range changes {
+				rows[i] = []string{
+					strconv.Itoa(ch.Number), ch.Project, ch.Branch, ch.Owner.Display(),
+					output.Time(ch.LastUpdated, st.deps.Location), ch.Subject,
+				}
+			}
+			return output.Table(out, []string{"NUMBER", "PROJECT", "BRANCH", "OWNER", "UPDATED", "SUBJECT"}, rows)
+		},
+	}
+	fl := cmd.Flags()
+	fl.StringVarP(&f.Owner, "owner", "o", "", `only changes owned by this account ("self" for you)`)
+	fl.StringVarP(&f.Reviewer, "reviewer", "r", "", `only changes this account reviews ("self" for you)`)
+	fl.StringVarP(&f.Project, "project", "p", "", "only changes in this project")
+	fl.StringVarP(&f.Branch, "branch", "b", "", "only changes targeting this branch")
+	fl.StringVarP(&f.Topic, "topic", "t", "", "only changes with this topic")
+	fl.StringVarP(&f.Status, "status", "s", "open", "open, merged, abandoned, closed or all")
+	fl.IntVarP(&f.Limit, "limit", "n", 25, "list at most this many changes (0 for the server's limit)")
+	fl.BoolVarP(&allProjects, "all-projects", "A", false, "don't limit the list to the current repository's project")
+	fl.BoolVar(&asJSON, "json", false, "print JSON")
+	return cmd
+}
+
+func newChangeViewCmd(st *state) *cobra.Command {
+	var allComments, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "view <number|Change-Id>",
+		Short: "Show a change: status, votes, reviewers, files and comments",
+		Example: "  gerrit change view 12345\n" +
+			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := st.client()
+			if err != nil {
+				return err
+			}
+			ch, err := gerrit.GetChange(cmd.Context(), c, args[0])
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return output.JSON(cmd.OutOrStdout(), ch)
+			}
+			return writeChange(cmd.OutOrStdout(), ch, allComments, st.deps.Location)
+		},
+	}
+	cmd.Flags().BoolVar(&allComments, "all-comments", false, "show every comment, not only the latest 5")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	return cmd
+}
+
+const latestComments = 5
+
+func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Location) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d: %s\n\n", ch.Number, ch.Subject)
+
+	status := ch.Status
+	if ch.WIP {
+		status += " (work in progress)"
+	}
+	fields := [][]string{
+		{"Status:", status},
+		{"Project:", ch.Project},
+		{"Branch:", ch.Branch},
+	}
+	if ch.Topic != "" {
+		fields = append(fields, []string{"Topic:", ch.Topic})
+	}
+	if len(ch.Hashtags) > 0 {
+		fields = append(fields, []string{"Hashtags:", strings.Join(ch.Hashtags, ", ")})
+	}
+	fields = append(fields, []string{"Owner:", ch.Owner.Display()})
+	if ch.CreatedOn != 0 {
+		fields = append(fields, []string{"Created:", output.Time(ch.CreatedOn, loc)})
+	}
+	if ch.LastUpdated != 0 {
+		fields = append(fields, []string{"Updated:", output.Time(ch.LastUpdated, loc)})
+	}
+	if ps := ch.CurrentPatchSet; ps != nil {
+		size := fmt.Sprintf("%d (+%d -%d)", ps.Number, ps.SizeInsertions, ps.SizeDeletions)
+		fields = append(fields, []string{"Patch set:", size})
+	}
+	if labels := labelSummary(ch.CurrentPatchSet); labels != "" {
+		fields = append(fields, []string{"Votes:", labels})
+	}
+	if len(ch.AllReviewers) > 0 {
+		names := make([]string, len(ch.AllReviewers))
+		for i, r := range ch.AllReviewers {
+			names[i] = r.Display()
+		}
+		fields = append(fields, []string{"Reviewers:", strings.Join(names, ", ")})
+	}
+	fields = append(fields,
+		[]string{"Change-Id:", ch.ID},
+		[]string{"URL:", ch.URL},
+	)
+	width := 0
+	for _, f := range fields {
+		width = max(width, len(f[0]))
+	}
+	for _, f := range fields {
+		fmt.Fprintf(&b, "%-*s %s\n", width, f[0], f[1])
+	}
+
+	if msg := strings.TrimSpace(ch.CommitMessage); msg != "" {
+		b.WriteString("\nCommit message:\n")
+		for line := range strings.SplitSeq(msg, "\n") {
+			b.WriteString(strings.TrimRight("    "+line, " ") + "\n")
+		}
+	}
+
+	if ps := ch.CurrentPatchSet; ps != nil {
+		var files []gerrit.FileChange
+		for _, f := range ps.Files {
+			if f.File != "/COMMIT_MSG" && f.File != "/MERGE_LIST" {
+				files = append(files, f)
+			}
+		}
+		if len(files) > 0 {
+			fmt.Fprintf(&b, "\nFiles (%d):\n", len(files))
+			for _, f := range files {
+				fmt.Fprintf(&b, "  %s %s (+%d -%d)\n", fileTypeLetter(f.Type), f.File, f.Insertions, f.Deletions)
+			}
+		}
+	}
+
+	comments := ch.Comments
+	if len(comments) > 0 {
+		fmt.Fprintf(&b, "\nComments (%d):\n", len(comments))
+		if !allComments && len(comments) > latestComments {
+			hidden := len(comments) - latestComments
+			noun := "comments"
+			if hidden == 1 {
+				noun = "comment"
+			}
+			fmt.Fprintf(&b, "  (%d earlier %s hidden; use --all-comments)\n", hidden, noun)
+			comments = comments[len(comments)-latestComments:]
+		}
+		for _, cm := range comments {
+			fmt.Fprintf(&b, "  %s  %s\n", output.Time(cm.Timestamp, loc), cm.Reviewer.Display())
+			for line := range strings.SplitSeq(strings.TrimSpace(cm.Message), "\n") {
+				b.WriteString(strings.TrimRight("    "+line, " ") + "\n")
+			}
+		}
+	}
+
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// labelSummary lists the non-zero votes on the patch set, e.g.
+// "Code-Review +2 (Alice), Verified +1 (CI)".
+func labelSummary(ps *gerrit.PatchSet) string {
+	if ps == nil {
+		return ""
+	}
+	var votes []string
+	for _, a := range ps.Approvals {
+		v, err := strconv.Atoi(a.Value)
+		if err != nil || v == 0 {
+			continue
+		}
+		value := a.Value
+		if v > 0 {
+			value = "+" + strconv.Itoa(v)
+		}
+		votes = append(votes, fmt.Sprintf("%s %s (%s)", a.Type, value, a.By.Display()))
+	}
+	slices.Sort(votes)
+	return strings.Join(votes, ", ")
+}
+
+func fileTypeLetter(t string) string {
+	switch t {
+	case "ADDED":
+		return "A"
+	case "MODIFIED":
+		return "M"
+	case "DELETED":
+		return "D"
+	case "RENAMED":
+		return "R"
+	case "COPIED":
+		return "C"
+	case "REWRITE":
+		return "W"
+	default:
+		return "?"
+	}
+}

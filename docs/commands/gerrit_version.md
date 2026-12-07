@@ -9,6 +9,7 @@ gerrit version [flags]
 ### Examples
 
 ```
+  gerrit version
   gerrit version --host review.example.com
   gerrit version --client
 ```
