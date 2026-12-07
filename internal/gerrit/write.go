@@ -61,6 +61,10 @@ func ReviewArgs(ch Change, r Review) ([]string, error) {
 		return nil, err
 	}
 	args := []string{"review"}
+	// Gerrit 3.15 deprecates a bare change number without the project.
+	if ch.Project != "" {
+		args = append(args, "--project", ch.Project)
+	}
 	if r.Message != "" {
 		args = append(args, "--message", r.Message)
 	}
