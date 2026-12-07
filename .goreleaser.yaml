@@ -1,0 +1,43 @@
+# GoReleaser: builds the Linux release archives. `scripts/snapshot.sh` builds them locally into
+# dist/ and CI does the same on every pull request; a release workflow will publish
+# them as a GitHub Release from v* tags.
+version: 2
+
+project_name: gerrit-cli
+
+builds:
+  - id: gerrit
+    main: ./cmd/gerrit
+    binary: gerrit
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/mcshaman/gerrit-cli/internal/buildinfo.version=v{{ .Version }}
+      - -X github.com/mcshaman/gerrit-cli/internal/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/mcshaman/gerrit-cli/internal/buildinfo.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+# Release notes come from git-cliff (CHANGELOG.md), not GoReleaser.
+changelog:
+  disable: true
