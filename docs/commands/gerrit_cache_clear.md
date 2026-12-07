@@ -6,6 +6,12 @@ Delete the completion cache for every server
 gerrit cache clear [flags]
 ```
 
+### Examples
+
+```
+  gerrit cache clear
+```
+
 ### Options
 
 ```

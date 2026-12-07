@@ -67,6 +67,8 @@ func newReviewerCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reviewer",
 		Short: "Add or remove a change's reviewers",
+		Example: "  gerrit reviewer add 12345 alice\n" +
+			"  gerrit reviewer remove 12345 bob",
 	}
 	cmd.AddCommand(newReviewerEditCmd(st, true), newReviewerEditCmd(st, false))
 	return cmd
@@ -76,7 +78,7 @@ func newReviewerCmd(st *state) *cobra.Command {
 func newReviewerEditCmd(st *state, add bool) *cobra.Command {
 	w := &writeCmd{st: st}
 	use, short, verb := "remove", "Remove reviewers from a change", "Removed reviewers from"
-	example := "  gerrit reviewer remove 12345 bob"
+	example := "  gerrit reviewer remove 12345 bob\n  gerrit reviewer remove 12345 bob --dry-run"
 	if add {
 		use, short, verb = "add", "Add people or groups as reviewers of a change", "Added reviewers to"
 		example = "  gerrit reviewer add 12345 alice bob@example.com\n" +

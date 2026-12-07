@@ -11,8 +11,9 @@ import (
 
 func newProjectCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "project",
-		Short: "Work with projects (repositories)",
+		Use:     "project",
+		Short:   "Work with projects (repositories)",
+		Example: "  gerrit project list --prefix tools/",
 	}
 	cmd.AddCommand(newProjectListCmd(st))
 	return cmd
