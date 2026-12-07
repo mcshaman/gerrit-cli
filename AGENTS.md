@@ -120,9 +120,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
   - `feat(completion): complete owner names from the account cache`
   - `fix(ssh): report a missing key instead of hanging`
   - `docs: add completion setup for fish`
-- `CHANGELOG.md` is generated from these messages (`scripts/changelog.sh`, git-cliff), so a subject is
-  what a reader of the changelog sees. Don't edit it by hand; before a release is tagged,
-  regenerate it with `scripts/changelog.sh vX.Y.Z` and commit it.
+- Release notes are generated from these messages (`scripts/release_notes.sh`, git-cliff), so a
+  subject is what a reader of the release notes sees. `test`, `ci`, `chore` and `style`
+  commits are left out of them.
 
 ### Branches and pull requests
 
@@ -130,18 +130,16 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
   requests.
 - Never commit or push directly to `main`: one branch per piece of work (e.g.
   `change-list-command`), merged by pull request once CI is green, using a merge commit or rebase
-  (never squash, which would lose the individual commit subjects the changelog is built from).
+  (never squash, which would lose the individual commit subjects the release notes are built from).
 - GitHub can't enforce this on the free plan, so the `pre-push` hook (`scripts/install_git_hooks.sh`) refuses
   pushes to `main`. Never bypass it with `--no-verify` unless the user explicitly asks.
 
 ### Releases
 
 Versions follow [Semantic Versioning](https://semver.org), tagged `vX.Y.Z`; before 1.0.0 a
-minor version may break things. To release:
-
-1. On a branch, run `scripts/changelog.sh vX.Y.Z`, commit it as `chore(release): vX.Y.Z` and
-   merge it by pull request.
-2. On an up-to-date `main`: `git tag -a vX.Y.Z -m vX.Y.Z` and `git push origin vX.Y.Z`.
+minor version may break things. To release, on an up-to-date `main`:
+`git tag -a vX.Y.Z -m vX.Y.Z` and `git push origin vX.Y.Z`. There is no changelog file: each
+version's notes are on its GitHub Release.
 
 The tag runs `.github/workflows/release.yml`: it checks the tag is on `main`, runs lint, audit
 and tests, and publishes a GitHub Release with the archives and notes from
@@ -163,7 +161,6 @@ any directory). There is no Makefile.
 | `scripts/build.sh`                | Build `bin/gerrit`                                             |
 | `scripts/docs.sh`                 | Regenerate `docs/commands/`                                    |
 | `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)               |
-| `scripts/changelog.sh [vX.Y.Z]`   | Regenerate `CHANGELOG.md` (Docker)                             |
 | `scripts/release_notes.sh vX.Y.Z` | Print one version's release notes (Docker)                     |
 
 New scripts follow the same style: `#!/bin/bash`, `set -eufo pipefail`, `cd` to the project
