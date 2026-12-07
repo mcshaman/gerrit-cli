@@ -21,6 +21,8 @@ type Settings struct {
 	Host string `yaml:"host,omitempty"`
 	Port int    `yaml:"port,omitempty"`
 	User string `yaml:"user,omitempty"`
+	// SSHCommand replaces "ssh", e.g. "ssh -F ~/.ssh/gerrit_config".
+	SSHCommand string `yaml:"ssh_command,omitempty"`
 }
 
 // DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise

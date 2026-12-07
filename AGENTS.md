@@ -67,8 +67,14 @@ never carry verification steps.
   (excluding `internal/tools/`).
 - Unit tests use `gerrittest.Fake`, which fails on any command it wasn't scripted for, so a
   test notices when a command runs something it shouldn't.
-- Tests never contact a real Gerrit server. Integration tests run against a local
-  Docker Gerrit only.
+- Tests never contact a real Gerrit server. Integration tests (`internal/itest/`, build tag
+  `integration`) run only through `scripts/itest.sh`, which starts a throwaway Docker Gerrit
+  seeded with invented data. Every command, and every write command, gets one there.
+- To try things by hand, `scripts/gerrit_up.sh` runs a dev Gerrit (docker compose) on
+  127.0.0.1 and copies `testing/gerrit/config.yaml` for it; setting `GERRIT_CONFIG` to the
+  copy (the script prints the path) points `gerrit` at it, and `scripts/gerrit_down.sh` removes it.
+- Test data for both is invented and lives in `testing/seed/gerrit.seed`, one REST request per
+  line; add what a new test needs there.
 
 ### Safety and privacy (non-negotiable)
 
@@ -150,18 +156,22 @@ and tests, and publishes a GitHub Release with the archives and notes from
 Every task has a bash script in `scripts/` (`#!/bin/bash`, `set -eufo pipefail`, runs from
 any directory). There is no Makefile.
 
-| Script                            | What it does                                                   |
-| --------------------------------- | -------------------------------------------------------------- |
-| `scripts/install_git_hooks.sh`    | Use the repo's pre-push hook (run once per clone)              |
-| `scripts/ci.sh`                   | Everything the GitHub Actions workflow runs, in order (Docker) |
-| `scripts/lint.sh`                 | Formatting, golangci-lint, tidy go.mod, shellcheck             |
-| `scripts/lint_fix.sh`             | Format code, apply lint fixes, tidy go.mod, then lint          |
-| `scripts/audit.sh`                | govulncheck                                                    |
-| `scripts/test.sh`                 | Tests with the race detector and the 80% coverage gate         |
-| `scripts/build.sh`                | Build `bin/gerrit`                                             |
-| `scripts/docs.sh`                 | Regenerate `docs/commands/`                                    |
-| `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)               |
-| `scripts/release_notes.sh vX.Y.Z` | Print one version's release notes (Docker)                     |
+| Script                            | What it does                                                        |
+| --------------------------------- | ------------------------------------------------------------------- |
+| `scripts/install_git_hooks.sh`    | Use the repo's pre-push hook (run once per clone)                   |
+| `scripts/ci.sh`                   | Everything the GitHub Actions workflow runs, in order (Docker)      |
+| `scripts/lint.sh`                 | Formatting, golangci-lint, tidy go.mod, shellcheck                  |
+| `scripts/lint_fix.sh`             | Format code, apply lint fixes, tidy go.mod, then lint               |
+| `scripts/audit.sh`                | govulncheck                                                         |
+| `scripts/test.sh`                 | Tests with the race detector and the 80% coverage gate              |
+| `scripts/itest.sh`                | Integration tests against a throwaway Docker Gerrit                 |
+| `scripts/gerrit_up.sh`            | Start a dev Gerrit (docker compose) with test data                  |
+| `scripts/gerrit_down.sh`          | Remove the dev Gerrit and its data                                  |
+| `scripts/gerrit_seed.sh`          | Load `testing/seed/gerrit.seed` into a local Gerrit                 |
+| `scripts/build.sh`                | Build `bin/gerrit`                                                  |
+| `scripts/docs.sh`                 | Regenerate `docs/commands/`                                         |
+| `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)                    |
+| `scripts/release_notes.sh vX.Y.Z` | Print one version's release notes (Docker)                          |
 
 New scripts follow the same style: `#!/bin/bash`, `set -eufo pipefail`, `cd` to the project
 directory first, tabs for indentation, `local` variables in functions, and a header comment
