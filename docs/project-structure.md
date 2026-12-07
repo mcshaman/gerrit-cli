@@ -44,12 +44,15 @@ gerrit-cli/
 │   ├── cli/
 │   │   ├── cachecmd.go          # gerrit cache refresh|clear
 │   │   ├── change.go            # gerrit change list|view
+│   │   ├── change_write.go      # gerrit change topic|abandon|restore|submit
 │   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
 │   │   ├── group.go             # gerrit group list|members
 │   │   ├── project.go           # gerrit project list
+│   │   ├── review.go            # gerrit review; gerrit reviewer add|remove
 │   │   ├── root.go              # Root command, settings from config file, env and flags, Execute
-│   │   └── version.go           # gerrit version
+│   │   ├── version.go           # gerrit version
+│   │   └── write.go             # What write commands share: --dry-run, --yes and the confirmation prompt
 │   ├── completion/
 │   │   └── completion.go        # What each kind of completion fetches; cache freshness rules
 │   ├── config/
@@ -57,9 +60,10 @@ gerrit-cli/
 │   ├── gerrit/
 │   │   ├── accounts.go          # People from recent changes (no account listing over SSH)
 │   │   ├── changes.go           # Change queries and search operators
-│   │   ├── client.go            # Client interface every command uses (commands, branches); ServerVersion
+│   │   ├── client.go            # Client interface every command uses (commands, branches, dry-run line); ServerVersion
 │   │   ├── groups.go            # ls-groups, ls-members
 │   │   ├── projects.go          # ls-projects
+│   │   ├── write.go             # Write commands: review, set-reviewers, set-topic; checks votes landed
 │   │   └── gerrittest/
 │   │       └── fake.go          # Scripted Client for tests; fails on unscripted commands
 │   ├── gitrepo/
@@ -67,7 +71,8 @@ gerrit-cli/
 │   ├── golden/
 │   │   └── golden.go            # Golden-file assertions for tests (-update rewrites them)
 │   ├── itest/
-│   │   └── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
+│   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
+│   │   └── write_test.go        # Integration tests of the write commands, on the seeded sandbox project
 │   ├── output/
 │   │   └── output.go            # Aligned tables, JSON, timestamps
 │   ├── sshexec/

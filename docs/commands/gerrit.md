@@ -23,10 +23,12 @@ flags, then GERRIT_* environment variables, then the config file
 ### SEE ALSO
 
 * [gerrit cache](gerrit_cache.md)	 - Manage the completion cache
-* [gerrit change](gerrit_change.md)	 - Find and inspect changes
+* [gerrit change](gerrit_change.md)	 - Find, inspect and update changes
 * [gerrit completion](gerrit_completion.md)	 - Print the shell completion script
 * [gerrit config](gerrit_config.md)	 - Set up and show connection settings
 * [gerrit group](gerrit_group.md)	 - Work with groups of accounts
 * [gerrit project](gerrit_project.md)	 - Work with projects (repositories)
+* [gerrit review](gerrit_review.md)	 - Vote on and comment on a change's current patch set
+* [gerrit reviewer](gerrit_reviewer.md)	 - Add or remove a change's reviewers
 * [gerrit version](gerrit_version.md)	 - Print the CLI version and the Gerrit server's version
 
