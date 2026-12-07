@@ -163,3 +163,27 @@ func TestParseKindAndKey(t *testing.T) {
 		t.Error("changes should expire sooner than projects")
 	}
 }
+
+func TestPathMatches(t *testing.T) {
+	items := []completion.Item{
+		{"tools/cli", "The CLI"}, {"tools/web/app", ""}, {"tools", "Top level"}, {"Web", "Site"}, {"demo", ""},
+	}
+	tests := []struct {
+		prefix  string
+		want    []string
+		folders bool
+	}{
+		{"", []string{"tools/", "tools\tTop level", "Web\tSite", "demo"}, true},
+		{"tools/", []string{"tools/cli\tThe CLI", "tools/web/"}, true},
+		{"tools/w", []string{"tools/web/"}, true},
+		{"tools/web/", []string{"tools/web/app"}, false},
+		{"w", []string{"Web\tSite"}, false},
+		{"nothing", nil, false},
+	}
+	for _, tt := range tests {
+		got, folders := completion.PathMatches(items, tt.prefix)
+		if !slices.Equal(got, tt.want) || folders != tt.folders {
+			t.Errorf("PathMatches(%q) = %q, %v; want %q, %v", tt.prefix, got, folders, tt.want, tt.folders)
+		}
+	}
+}
