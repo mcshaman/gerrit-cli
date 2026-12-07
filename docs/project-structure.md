@@ -72,6 +72,7 @@ gerrit-cli/
 │   │   └── golden.go            # Golden-file assertions for tests (-update rewrites them)
 │   ├── itest/
 │   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
+│   │   ├── record_test.go       # Records internal/cli/testdata/gerrit/ (scripts/record_fixtures.sh)
 │   │   └── write_test.go        # Integration tests of the write commands, on the seeded sandbox project
 │   ├── output/
 │   │   └── output.go            # Aligned tables, JSON, timestamps
@@ -96,6 +97,7 @@ gerrit-cli/
 │   │   └── gerrit_dev.sh        # Dev Gerrit settings: compose project, ports, state folder
 │   ├── lint.sh                  # All linting; "fix" formats and fixes first
 │   ├── lint_fix.sh              # Shortcut for lint.sh fix
+│   ├── record_fixtures.sh       # Records the Gerrit replies unit tests replay, from a Docker Gerrit
 │   ├── release_notes.sh         # One version's release notes with git-cliff (Docker)
 │   ├── snapshot.sh              # Release archives into dist/ with GoReleaser (Docker)
 │   └── test.sh                  # Tests, race detector, 80% coverage gate

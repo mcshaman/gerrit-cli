@@ -1,20 +1,22 @@
 [
   {
     "name": "All-Projects",
-    "state": "ACTIVE",
-    "description": "Access inherited by all other projects."
+    "state": "ACTIVE"
   },
   {
-    "name": "archive/old-site",
-    "state": "READ_ONLY"
+    "name": "All-Users",
+    "state": "ACTIVE"
+  },
+  {
+    "name": "demo",
+    "state": "ACTIVE"
+  },
+  {
+    "name": "sandbox",
+    "state": "ACTIVE"
   },
   {
     "name": "tools/cli",
-    "state": "ACTIVE",
-    "description": "Command-line helpers"
-  },
-  {
-    "name": "web/frontend",
     "state": "ACTIVE"
   }
 ]

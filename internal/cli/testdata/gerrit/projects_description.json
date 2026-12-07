@@ -1,0 +1,13 @@
+{
+  "tools/cli": {
+    "id": "tools%2Fcli",
+    "description": "Command-line helpers",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/tools/cli"
+      }
+    ]
+  }
+}
