@@ -73,24 +73,25 @@ type Comment struct {
 
 // Change is a change as returned by the query command. Field names follow Gerrit's.
 type Change struct {
-	Number          int       `json:"number"`
-	ID              string    `json:"id"`
-	Project         string    `json:"project"`
-	Branch          string    `json:"branch"`
-	Topic           string    `json:"topic,omitempty"`
-	Hashtags        []string  `json:"hashtags,omitempty"`
-	Subject         string    `json:"subject"`
-	Owner           Account   `json:"owner"`
-	URL             string    `json:"url"`
-	CommitMessage   string    `json:"commitMessage,omitempty"`
-	Status          string    `json:"status"`
-	Open            bool      `json:"open"`
-	WIP             bool      `json:"wip,omitempty"`
-	CreatedOn       int64     `json:"createdOn"`
-	LastUpdated     int64     `json:"lastUpdated"`
-	CurrentPatchSet *PatchSet `json:"currentPatchSet,omitempty"`
-	Comments        []Comment `json:"comments,omitempty"`
-	AllReviewers    []Account `json:"allReviewers,omitempty"`
+	Number          int        `json:"number"`
+	ID              string     `json:"id"`
+	Project         string     `json:"project"`
+	Branch          string     `json:"branch"`
+	Topic           string     `json:"topic,omitempty"`
+	Hashtags        []string   `json:"hashtags,omitempty"`
+	Subject         string     `json:"subject"`
+	Owner           Account    `json:"owner"`
+	URL             string     `json:"url"`
+	CommitMessage   string     `json:"commitMessage,omitempty"`
+	Status          string     `json:"status"`
+	Open            bool       `json:"open"`
+	WIP             bool       `json:"wip,omitempty"`
+	CreatedOn       int64      `json:"createdOn"`
+	LastUpdated     int64      `json:"lastUpdated"`
+	CurrentPatchSet *PatchSet  `json:"currentPatchSet,omitempty"`
+	PatchSets       []PatchSet `json:"patchSets,omitempty"`
+	Comments        []Comment  `json:"comments,omitempty"`
+	AllReviewers    []Account  `json:"allReviewers,omitempty"`
 }
 
 // QueryChanges runs a change query. terms are Gerrit search operators such as

@@ -43,3 +43,4 @@ POST changes/1/reviewers  {"reviewer":"bob"}
 POST changes/1/revisions/current/review  {"labels":{"Code-Review":1},"message":"Looks good.\n\nOne nit: name the type ProgressBar?"}
 POST changes/1/revisions/current/review  {"message":"Could the bar show a percentage too?"}
 POST changes/1/revisions/current/review  {"message":"Done in the next patch set."}
+POST changes/  {"project":"sandbox","branch":"main","subject":"Check me out"}

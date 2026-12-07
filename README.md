@@ -8,8 +8,8 @@ It connects with your own ssh setup (keys, agent, `~/.ssh/config`), so if you ca
 Gerrit over ssh, `gerrit` works with no extra credentials. Linux only.
 
 > **Status:** early development. Read-only commands (projects, changes, groups), reviewing
-> (votes, comments, reviewers, topics, abandon, restore, submit) and shell completion work.
-> Pushing is planned.
+> (votes, comments, reviewers, topics, abandon, restore, submit), pushing and checking out
+> changes, and shell completion work.
 
 ## Install
 
@@ -77,10 +77,18 @@ gerrit change topic 12345 progress-bar                 # or --clear to remove th
 gerrit change abandon 12345 -m "Superseded by 12399"
 gerrit change restore 12345
 gerrit change submit 12345
+
+gerrit push                                    # upload HEAD for review on the branch you track
+gerrit push --topic login-fix -r alice --wip   # with Gerrit's push options
+gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
+gerrit open 12345                              # open the change in the browser (--print: just the address)
 ```
 
 Inside a git repository cloned from the configured server, `change list` shows only that
-project's changes; pass `--project` or `--all-projects` (`-A`) to change that. Extra
+project's changes; pass `--project` or `--all-projects` (`-A`) to change that. `push` pushes
+to the branch your current branch tracks by default, and a branch made by `checkout` tracks
+the change's branch, so pushing from it uploads a new patch set. `checkout` won't reset a
+branch you have committed to unless you pass `--force`. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
 
@@ -88,7 +96,7 @@ Every read command takes `--json` for scripting, e.g.
 `gerrit project list --json | jq -r '.[].name'`.
 
 Every write command takes `--dry-run`, which looks the change up but only prints the ssh
-command it would run. `change abandon` and `change submit` ask before they act; `--yes` (`-y`)
+(or, for `push` and `checkout`, git) command it would run. `change abandon` and `change submit` ask before they act; `--yes` (`-y`)
 skips the question, and they refuse to run without it when there is no terminal to ask in.
 `review` checks afterwards that each vote landed, because Gerrit quietly skips a label the
 change doesn't have.
@@ -159,7 +167,7 @@ gerrit-cli/
 │   ├── completion/              # Completion values: what to fetch, when to refresh
 │   ├── config/                  # Config file
 │   ├── gerrit/                  # Gerrit commands and their results, plus a test fake
-│   ├── gitrepo/                 # Finds the Gerrit project of the current git repo
+│   ├── gitrepo/                 # The current git repo: its Gerrit project, push and checkout
 │   ├── itest/                   # Integration tests (scripts/itest.sh)
 │   ├── output/                  # Tables and JSON
 │   └── sshexec/                 # Client that runs the system ssh binary
