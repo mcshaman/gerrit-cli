@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -196,5 +197,36 @@ func TestExecuteExitCodes(t *testing.T) {
 	}
 	if !strings.HasPrefix(stderr.String(), "gerrit: ") {
 		t.Fatalf("stderr = %q, want a \"gerrit: \" error line", stderr.String())
+	}
+}
+
+func TestVersionJSON(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply("gerrit version 3.14.6\n", "version")
+	res := e.mustRun(t, "", "version", "--json", "--host", "review.example.com")
+	var got struct {
+		Client struct {
+			Version string `json:"version"`
+		} `json:"client"`
+		Server *struct {
+			Host    string `json:"host"`
+			Version string `json:"version"`
+		} `json:"server"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &got); err != nil {
+		t.Fatalf("version --json output %q: %v", res.stdout, err)
+	}
+	if got.Client.Version == "" || got.Server == nil || *got.Server != (struct {
+		Host    string `json:"host"`
+		Version string `json:"version"`
+	}{"review.example.com", "3.14.6"}) {
+		t.Fatalf("version --json = %s, want client and server versions", res.stdout)
+	}
+
+	for _, args := range [][]string{{"version", "--json"}, {"version", "--json", "--client", "--host", "review"}} {
+		res := e.mustRun(t, "", args...)
+		if !strings.Contains(res.stdout, `"server": null`) {
+			t.Errorf("%v = %s, want a null server", args, res.stdout)
+		}
 	}
 }
