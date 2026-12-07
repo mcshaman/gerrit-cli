@@ -29,6 +29,9 @@ func newCompletionCmd() *cobra.Command {
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish\n\n" +
 			"Then open a new shell. Values come from a cache that `gerrit cache refresh` fills;\n" +
 			"the first completion of each kind fetches it if needed.",
+		Example: "  gerrit completion bash > ~/.local/share/bash-completion/completions/gerrit\n" +
+			"  source <(gerrit completion zsh)\n" +
+			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish",
 		ValidArgs:             []string{"bash", "zsh", "fish"},
 		Args:                  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		DisableFlagsInUseLine: true,

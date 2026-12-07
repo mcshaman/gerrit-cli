@@ -19,6 +19,7 @@ gerrit checkout <number|Change-Id> [flags]
 ```
   gerrit checkout 12345
   gerrit checkout 12345 --patch-set 2
+  gerrit checkout 12345 --force --dry-run
 ```
 
 ### Options

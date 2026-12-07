@@ -59,6 +59,8 @@ never carry verification steps.
   User-facing errors say what to do next.
 - Flag defaults never come from the environment or the machine (help text and generated docs
   must be identical everywhere); environment variables are applied in `PersistentPreRunE`.
+- Every command has `--help` examples (`Example`), using only flags it has;
+  `TestEveryCommandHasExamples` checks both.
 - Every read command gets `--json`.
 - Write commands (review, submit, abandon…) get `--dry-run`, which prints the SSH command
   instead of running it.

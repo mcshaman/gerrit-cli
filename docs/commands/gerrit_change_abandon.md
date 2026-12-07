@@ -10,6 +10,7 @@ gerrit change abandon <number|Change-Id> [flags]
 
 ```
   gerrit change abandon 12345
+  gerrit change abandon 12345 -m "Replaced by 12346" --yes
   gerrit change abandon 12345 --dry-run
 ```
 

@@ -18,7 +18,7 @@ gerrit-cli/
 │       └── release.yml          # GitHub Release from a vX.Y.Z tag on main
 ├── .gitignore
 ├── .golangci.yml                # golangci-lint v2 config, adapted from the shared go-base config
-├── .goreleaser.yaml             # Linux amd64/arm64 release archives
+├── .goreleaser.yaml             # Linux amd64/arm64 release archives, with man pages
 ├── AGENTS.md                    # Rules for agents and humans: code, tests, docs, commits
 ├── CLAUDE.md                    # Imports AGENTS.md for Claude Code
 ├── LICENSE                      # MIT
@@ -88,7 +88,7 @@ gerrit-cli/
 │   │   └── sshexec.go           # Client that runs the system ssh binary (git ls-remote for branches); quoting
 │   └── tools/
 │       └── gendocs/
-│           └── main.go          # Writes docs/commands/ (scripts/docs.sh)
+│           └── main.go          # Writes docs/commands/ (scripts/docs.sh) and the archives' man pages
 ├── scripts/
 │   ├── *.sh                     # Bash, shellchecked; each starts with what it does
 │   ├── audit.sh                 # govulncheck

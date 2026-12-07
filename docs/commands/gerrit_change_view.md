@@ -11,6 +11,7 @@ gerrit change view <number|Change-Id> [flags]
 ```
   gerrit change view 12345
   gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments
+  gerrit change view 12345 --json | jq -r '.currentPatchSet.revision'
 ```
 
 ### Options

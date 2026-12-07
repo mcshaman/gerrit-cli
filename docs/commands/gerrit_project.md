@@ -2,6 +2,12 @@
 
 Work with projects (repositories)
 
+### Examples
+
+```
+  gerrit project list --prefix tools/
+```
+
 ### Options
 
 ```
