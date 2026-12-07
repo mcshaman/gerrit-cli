@@ -182,7 +182,8 @@ any directory). There is no Makefile.
 | `scripts/record_fixtures.sh`      | Record the Gerrit replies unit tests replay, from a Docker Gerrit   |
 | `scripts/build.sh`                | Build `bin/gerrit`                                                  |
 | `scripts/docs.sh`                 | Regenerate `docs/commands/`                                         |
-| `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)                    |
+| `scripts/release_files.sh`        | Generate the man pages and completion scripts into `build/`         |
+| `scripts/snapshot.sh`             | Release archives and `.deb` packages into `dist/` (Docker)          |
 | `scripts/release_notes.sh vX.Y.Z` | Print one version's release notes (Docker)                          |
 
 New scripts follow the same style: `#!/bin/bash`, `set -eufo pipefail`, `cd` to the project
