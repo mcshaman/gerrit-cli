@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,13 @@ func TestConfigInitFromFlags(t *testing.T) {
 	}
 	if want := "host: review.example.com\nport: 2222\nuser: alice\n"; string(got) != want {
 		t.Fatalf("config file = %q, want %q", got, want)
+	}
+	// The completion cache starts filling from the new file straight away.
+	if want := [][]string{{"cache", "refresh"}}; !slices.EqualFunc(e.refreshes, want, slices.Equal) {
+		t.Fatalf("background refreshes = %q, want %q", e.refreshes, want)
+	}
+	if !strings.Contains(res.stdout, "in the background") {
+		t.Fatalf("config init output = %q, want it to say the cache is filling", res.stdout)
 	}
 }
 
@@ -46,6 +54,9 @@ func TestConfigInitErrors(t *testing.T) {
 	e.writeConfig(t, "host: old\n")
 	if res := e.run(t, "config", "init", "--host", "new"); res.err == nil || !strings.Contains(res.err.Error(), "--force") {
 		t.Fatalf("config init over a file: error = %v, want one about --force", res.err)
+	}
+	if len(e.refreshes) != 0 {
+		t.Fatalf("background refreshes after a failed init = %q, want none", e.refreshes)
 	}
 	e.mustRun(t, "", "config", "init", "--host", "new", "--force")
 }

@@ -28,8 +28,9 @@ func newCompletionCmd() *cobra.Command {
 			"  echo 'source <(gerrit completion zsh)' >> ~/.zshrc\n\n" +
 			"fish:\n" +
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish\n\n" +
-			"Then open a new shell. Values come from a cache that `gerrit cache refresh` fills;\n" +
-			"the first completion of each kind fetches it if needed.",
+			"Then open a new shell. Values come from a cache that `gerrit config init` starts\n" +
+			"filling and `gerrit cache refresh` fills by hand; anything missing is fetched the\n" +
+			"first time it's completed.",
 		Example: "  gerrit completion bash > ~/.local/share/bash-completion/completions/gerrit\n" +
 			"  source <(gerrit completion zsh)\n" +
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish",
@@ -113,7 +114,8 @@ func (st *state) completePaths(kind completion.Kind) cobra.CompletionFunc {
 	}
 }
 
-// completionItems returns the values of kind to complete from.
+// completionItems returns the values of kind to complete from, and starts fetching the
+// current repository's branches in the background if they aren't cached yet.
 func (st *state) completionItems(
 	cmd *cobra.Command,
 	kind completion.Kind,
@@ -130,6 +132,11 @@ func (st *state) completionItems(
 	src, err := st.completionSource()
 	if err != nil {
 		return nil, false
+	}
+	if kind != completion.Branches {
+		if repo := st.repoProject(cmd.Context()); repo != "" {
+			src.Prefetch(completion.Branches, repo)
+		}
 	}
 	items, err := src.Items(cmd.Context(), kind, project)
 	if err != nil {

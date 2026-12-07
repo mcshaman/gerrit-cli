@@ -62,8 +62,13 @@ func newConfigInitCmd(st *state) *cobra.Command {
 			if err := config.Save(st.configPath, settings, force); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Saved %s\nCheck the connection with: gerrit version\n"+
-				"Then fill the completion cache with: gerrit cache refresh\n", st.configPath)
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out, "Saved %s\nCheck the connection with: gerrit version\n", st.configPath)
+			// Fill the completion cache now, so the first Tab needn't wait for the server. It
+			// reads the file just saved; a failure only means completion fetches later.
+			if err := st.deps.StartRefresh([]string{"cache", "refresh"}); err == nil {
+				fmt.Fprint(out, "Filling the completion cache in the background.\n")
+			}
 			return nil
 		},
 	}
