@@ -10,9 +10,9 @@ Change-Id: I33
 URL:       https://review.example.com/c/demo/+/3
 
 Files (6):
-  M a.go (+0 -0)
-  D b.go (+0 -0)
+  M a.go (+3 -2)
+  D b.go (+0 -7)
   R c.go (+0 -0)
   C d.go (+0 -0)
-  W e.go (+0 -0)
+  W e.go (+2 -0)
   ? f.go (+0 -0)

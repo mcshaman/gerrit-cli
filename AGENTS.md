@@ -175,6 +175,7 @@ any directory). There is no Makefile.
 | `scripts/audit.sh`                | govulncheck                                                         |
 | `scripts/test.sh`                 | Tests with the race detector and the 80% coverage gate              |
 | `scripts/itest.sh`                | Integration tests against a throwaway Docker Gerrit                 |
+| `scripts/itest_latest.sh`         | Integration and golden tests on the newest Gerrit image (nightly)   |
 | `scripts/gerrit_up.sh`            | Start a dev Gerrit (docker compose) with test data                  |
 | `scripts/gerrit_down.sh`          | Remove the dev Gerrit and its data                                  |
 | `scripts/gerrit_seed.sh`          | Load `testing/seed/gerrit.seed` into a local Gerrit                 |

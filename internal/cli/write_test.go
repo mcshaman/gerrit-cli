@@ -30,12 +30,12 @@ func (e *env) wrote(args ...string) bool {
 
 func TestReview(t *testing.T) {
 	e := writeEnv(t)
-	e.fake.Reply("", "review", "--message", "Looks good", "--label", "Code-Review=+2", "--label", "Verified=+1", "1,2")
+	e.fake.Reply("", "review", "--project", "demo", "--message", "Looks good", "--label", "Code-Review=+2", "--label", "Verified=+1", "1,2")
 	e.voteFound("Code-Review=+2")
 	e.voteFound("Verified=+1")
 	e.mustRun(t, "review", "review", "1", host, "-l", "Code-Review=+2", "--label", "Verified=+1", "-m", "Looks good")
 
-	e.fake.Reply("", "review", "--message", "Just a comment", "1,2")
+	e.fake.Reply("", "review", "--project", "demo", "--message", "Just a comment", "1,2")
 	res := e.mustRun(t, "", "review", "1", host, "-m", "Just a comment")
 	if want := "Reviewed change 1 \"Add a progress bar\", patch set 2\n"; res.stdout != want {
 		t.Fatalf("review -m = %q, want %q", res.stdout, want)
@@ -52,7 +52,7 @@ func TestReviewDryRun(t *testing.T) {
 
 func TestReviewIgnoredVote(t *testing.T) {
 	e := writeEnv(t)
-	e.fake.Reply("", "review", "--label", "Verified=+1", "1,2")
+	e.fake.Reply("", "review", "--project", "demo", "--label", "Verified=+1", "1,2")
 	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "change:1", "label:Verified=+1,user=self")
 	res := e.run(t, "review", "1", host, "-l", "Verified=+1")
 	if res.err == nil || !strings.Contains(res.err.Error(), "the server ignored Verified=+1") {
@@ -143,7 +143,7 @@ func TestChangeTopic(t *testing.T) {
 }
 
 func TestChangeAbandonAsks(t *testing.T) {
-	abandon := []string{"review", "--message", "Not needed", "--abandon", "1,2"}
+	abandon := []string{"review", "--project", "demo", "--message", "Not needed", "--abandon", "1,2"}
 	tests := []struct {
 		name   string
 		stdin  string
@@ -190,10 +190,10 @@ func TestChangeAbandonAsks(t *testing.T) {
 
 func TestChangeSubmitAndRestore(t *testing.T) {
 	e := writeEnv(t)
-	e.fake.Reply("", "review", "--submit", "1,2")
+	e.fake.Reply("", "review", "--project", "demo", "--submit", "1,2")
 	e.mustRun(t, "change_submit", "change", "submit", "1", "--yes", host)
 
-	e.fake.Reply("", "review", "--restore", "1,2")
+	e.fake.Reply("", "review", "--project", "demo", "--restore", "1,2")
 	res := e.mustRun(t, "", "change", "restore", "1", host)
 	if res.stdout != "Restored change 1 \"Add a progress bar\"\n" || res.stderr != "" {
 		t.Fatalf("restore = %q, stderr %q; want no question", res.stdout, res.stderr)
@@ -202,7 +202,7 @@ func TestChangeSubmitAndRestore(t *testing.T) {
 	// --dry-run skips the question and the write.
 	e2 := writeEnv(t)
 	res = e2.mustRun(t, "", "change", "submit", "1", "--dry-run", host)
-	if res.stdout != "ssh review.example.com gerrit review --submit 1,2\n" || res.stderr != "" {
+	if res.stdout != "ssh review.example.com gerrit review --project demo --submit 1,2\n" || res.stderr != "" {
 		t.Fatalf("submit --dry-run = %q, stderr %q", res.stdout, res.stderr)
 	}
 	if len(e2.fake.Calls()) != 1 {
