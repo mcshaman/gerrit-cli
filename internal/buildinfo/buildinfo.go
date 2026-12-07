@@ -17,9 +17,9 @@ var (
 
 // Info describes the running binary.
 type Info struct {
-	Version string
-	Commit  string
-	Date    string
+	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"`
+	Date    string `json:"date,omitempty"`
 }
 
 // Get returns the build information of the running binary.
