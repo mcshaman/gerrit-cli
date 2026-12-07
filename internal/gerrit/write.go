@@ -35,6 +35,22 @@ func ResolveChange(ctx context.Context, c Client, id string) (Change, error) {
 	return findChange(ctx, c, id, []string{"--current-patch-set"})
 }
 
+// ResolveChangeWithPatchSets is ResolveChange plus every patch set, for commands that
+// work with a patch set other than the current one.
+func ResolveChangeWithPatchSets(ctx context.Context, c Client, id string) (Change, error) {
+	return findChange(ctx, c, id, []string{"--current-patch-set", "--patch-sets"})
+}
+
+// Revision returns the commit of patch set number, or false when the change has none.
+func (ch Change) Revision(number int) (string, bool) {
+	for _, ps := range ch.PatchSets {
+		if ps.Number == number {
+			return ps.Revision, ps.Revision != ""
+		}
+	}
+	return "", false
+}
+
 // ReviewArgs returns the review command for the change's current patch set.
 func ReviewArgs(ch Change, r Review) ([]string, error) {
 	if len(r.Labels) == 0 && r.Message == "" && r.Action == NoAction {

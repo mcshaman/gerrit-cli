@@ -34,6 +34,7 @@ var recordings = []recording{
 		"--commit-message", "--", "change:1",
 	}},
 	{"change_current.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1"}},
+	{"change_patch_sets.json", []string{"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:1"}},
 }
 
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.

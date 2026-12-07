@@ -1,0 +1,100 @@
+package gitrepo_test
+
+import (
+	"bytes"
+	"errors"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
+	"github.com/mcshaman/gerrit-cli/internal/gitrepo/gittest"
+)
+
+// The fake must keep matching the interface the CLI uses.
+var _ gitrepo.Git = (*gittest.Fake)(nil)
+
+// newRepo creates a repository with one commit on main, tracking origin/main.
+func newRepo(t *testing.T) gitrepo.Local {
+	t.Helper()
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "--quiet", "--initial-branch", "main")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+		"commit", "--quiet", "--allow-empty", "-m", "First")
+	git("remote", "add", "origin", "ssh://review.example.com:29418/demo")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("branch", "--set-upstream-to", "origin/main")
+	return gitrepo.Local{Dir: dir}
+}
+
+func TestLocalRemoteURL(t *testing.T) {
+	repo := newRepo(t)
+	got, err := repo.RemoteURL(t.Context(), "origin")
+	if err != nil || got != "ssh://review.example.com:29418/demo" {
+		t.Fatalf("RemoteURL(origin) = %q, %v", got, err)
+	}
+	if _, err := repo.RemoteURL(t.Context(), "missing"); err == nil {
+		t.Fatal("RemoteURL(missing) error = nil")
+	}
+}
+
+func TestLocalUpstream(t *testing.T) {
+	repo := newRepo(t)
+	got, err := repo.Upstream(t.Context())
+	if err != nil || got != (gitrepo.Upstream{Remote: "origin", Branch: "main"}) {
+		t.Fatalf("Upstream() = %+v, %v; want origin main", got, err)
+	}
+
+	var discard bytes.Buffer
+	if err := repo.Run(t.Context(), &discard, &discard, "switch", "--quiet", "--create", "topic", "--no-track"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Upstream(t.Context()); !errors.Is(err, gitrepo.ErrNoUpstream) {
+		t.Fatalf("Upstream() on a branch without one: error = %v, want ErrNoUpstream", err)
+	}
+	if err := repo.Run(t.Context(), &discard, &discard, "switch", "--quiet", "--detach"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Upstream(t.Context()); !errors.Is(err, gitrepo.ErrNoUpstream) {
+		t.Fatalf("Upstream() on a detached HEAD: error = %v, want ErrNoUpstream", err)
+	}
+}
+
+func TestLocalBranchTip(t *testing.T) {
+	repo := newRepo(t)
+	tip, err := repo.BranchTip(t.Context(), "main")
+	if err != nil || len(tip) != 40 {
+		t.Fatalf("BranchTip(main) = %q, %v; want a commit", tip, err)
+	}
+	if tip, err := repo.BranchTip(t.Context(), "change/1/1"); err != nil || tip != "" {
+		t.Fatalf("BranchTip(missing) = %q, %v; want none", tip, err)
+	}
+}
+
+func TestLocalRun(t *testing.T) {
+	repo := newRepo(t)
+	var stdout, stderr bytes.Buffer
+	if err := repo.Run(t.Context(), &stdout, &stderr, "rev-parse", "--abbrev-ref", "HEAD"); err != nil || stdout.String() != "main\n" {
+		t.Fatalf("Run(rev-parse) = %q, %v", stdout.String(), err)
+	}
+	err := repo.Run(t.Context(), &stdout, &stderr, "switch", "no-such-branch")
+	if err == nil || !strings.HasPrefix(err.Error(), "git switch: ") || stderr.Len() == 0 {
+		t.Fatalf("Run(switch missing) error = %v, stderr %q; want git's own message passed through", err, stderr.String())
+	}
+}
+
+func TestLocalCommandLine(t *testing.T) {
+	got := gitrepo.Local{}.CommandLine("push", "-o", "topic=login fix", "-o", "r=O'Brien", "--", "origin", "HEAD:refs/for/main")
+	want := `git push -o 'topic=login fix' -o 'r=O'\''Brien' -- origin HEAD:refs/for/main`
+	if got != want {
+		t.Fatalf("CommandLine() = %s, want %s", got, want)
+	}
+}

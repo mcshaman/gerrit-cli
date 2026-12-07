@@ -52,6 +52,8 @@ never carry verification steps.
 - Commands talk to Gerrit only through the `gerrit.Client` interface. Only
   `internal/sshexec` knows about ssh. Never build a remote command string by hand; pass
   separate arguments and let `sshexec.Quote` quote them.
+- Commands run git only through the `gitrepo.Git` interface (`gittest.Fake` in tests), with
+  values after `--` or as option values so they can't become options.
 - No global mutable state. Pass dependencies in (`cli.Deps`) so tests can replace them.
 - Wrap errors with what was being attempted (`fmt.Errorf("get server version: %w", err)`).
   User-facing errors say what to do next.
@@ -84,8 +86,9 @@ never carry verification steps.
 ### Safety and privacy (non-negotiable)
 
 - **Never run a write command against a real Gerrit server.** That includes `gerrit review`,
-  `set-reviewers`, `set-topic`, `create-*`, `delete-*`, and this CLI's own write commands
-  (`review`, `submit`, `abandon`, …). Use `--dry-run`, `gerrittest.Fake`, or the Docker Gerrit.
+  `set-reviewers`, `set-topic`, `create-*`, `delete-*`, `git push` to it, and this CLI's own
+  write commands (`review`, `submit`, `abandon`, `push`, …). Use `--dry-run`,
+  `gerrittest.Fake`, `gittest.Fake`, or the Docker Gerrit.
   Read-only commands (`version`, `ls-projects`, `query`, …) against the maintainer's server
   are fine when they help.
 - This repo is public. Never commit anything taken from a real Gerrit server: names, email
