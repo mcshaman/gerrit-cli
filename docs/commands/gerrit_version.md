@@ -12,6 +12,7 @@ gerrit version [flags]
   gerrit version
   gerrit version --host review.example.com
   gerrit version --client
+  gerrit version --json
 ```
 
 ### Options
@@ -19,6 +20,7 @@ gerrit version [flags]
 ```
       --client   print only the CLI version, without contacting the server
   -h, --help     help for version
+      --json     print JSON
 ```
 
 ### Options inherited from parent commands
