@@ -105,7 +105,8 @@ skips the question, and they refuse to run without it when there is no terminal 
 `review` checks afterwards that each vote landed, because Gerrit quietly skips a label the
 change doesn't have.
 
-Full reference: [docs/commands/gerrit.md](docs/commands/gerrit.md).
+Every command has examples in `gerrit <command> --help`. Full reference:
+[docs/commands/gerrit.md](docs/commands/gerrit.md).
 
 ## Shell completion
 

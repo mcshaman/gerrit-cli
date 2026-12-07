@@ -10,6 +10,7 @@ gerrit reviewer remove <number|Change-Id> <reviewer>... [flags]
 
 ```
   gerrit reviewer remove 12345 bob
+  gerrit reviewer remove 12345 bob --dry-run
 ```
 
 ### Options

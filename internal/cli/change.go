@@ -19,6 +19,9 @@ func newChangeCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "change",
 		Short: "Find, inspect and update changes",
+		Example: "  gerrit change list --owner self\n" +
+			"  gerrit change view 12345\n" +
+			"  gerrit change submit 12345",
 	}
 	cmd.AddCommand(newChangeListCmd(st), newChangeViewCmd(st), newChangeTopicCmd(st))
 	for _, a := range changeActions {
@@ -130,7 +133,8 @@ func newChangeViewCmd(st *state) *cobra.Command {
 		Use:   "view <number|Change-Id>",
 		Short: "Show a change: status, votes, reviewers, files and comments",
 		Example: "  gerrit change view 12345\n" +
-			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments",
+			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
+			"  gerrit change view 12345 --json | jq -r '.currentPatchSet.revision'",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -14,6 +14,8 @@ func newGroupCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "group",
 		Short: "Work with groups of accounts",
+		Example: "  gerrit group list --member alice\n" +
+			`  gerrit group members "Release Team"`,
 	}
 	cmd.AddCommand(newGroupListCmd(st), newGroupMembersCmd(st))
 	return cmd
@@ -73,9 +75,11 @@ func newGroupMembersCmd(st *state) *cobra.Command {
 		asJSON    bool
 	)
 	cmd := &cobra.Command{
-		Use:               "members <group>",
-		Short:             "List the members of a group",
-		Example:           `  gerrit group members "Release Team" --recursive`,
+		Use:   "members <group>",
+		Short: "List the members of a group",
+		Example: `  gerrit group members "Release Team"
+` +
+			`  gerrit group members "Release Team" --recursive --json`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Groups),
 		RunE: func(cmd *cobra.Command, args []string) error {

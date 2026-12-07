@@ -24,6 +24,14 @@ the first completion of each kind fetches it if needed.
 gerrit completion bash|zsh|fish
 ```
 
+### Examples
+
+```
+  gerrit completion bash > ~/.local/share/bash-completion/completions/gerrit
+  source <(gerrit completion zsh)
+  gerrit completion fish > ~/.config/fish/completions/gerrit.fish
+```
+
 ### Options
 
 ```

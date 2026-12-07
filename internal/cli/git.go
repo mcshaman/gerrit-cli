@@ -83,7 +83,8 @@ func newCheckoutCmd(st *state) *cobra.Command {
 			"already exists and still holds the patch set, it just switches to it; if you\n" +
 			"have committed there since, it stops unless --force resets the branch.",
 		Example: "  gerrit checkout 12345\n" +
-			"  gerrit checkout 12345 --patch-set 2",
+			"  gerrit checkout 12345 --patch-set 2\n" +
+			"  gerrit checkout 12345 --force --dry-run",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {

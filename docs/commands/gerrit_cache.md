@@ -8,6 +8,13 @@ Shell completion reads projects, groups, people, branches and your open changes
 from a cache in ~/.cache/gerrit-cli (or $GERRIT_CACHE_DIR). Entries older than a
 day (5 minutes for changes) are refreshed in the background as you complete.
 
+### Examples
+
+```
+  gerrit cache refresh
+  gerrit cache clear
+```
+
 ### Options
 
 ```
