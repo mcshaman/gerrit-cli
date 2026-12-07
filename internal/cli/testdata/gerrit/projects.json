@@ -1,0 +1,52 @@
+{
+  "All-Projects": {
+    "id": "All-Projects",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/All-Projects"
+      }
+    ]
+  },
+  "All-Users": {
+    "id": "All-Users",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/All-Users"
+      }
+    ]
+  },
+  "demo": {
+    "id": "demo",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/demo"
+      }
+    ]
+  },
+  "sandbox": {
+    "id": "sandbox",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/sandbox"
+      }
+    ]
+  },
+  "tools/cli": {
+    "id": "tools%2Fcli",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/tools/cli"
+      }
+    ]
+  }
+}

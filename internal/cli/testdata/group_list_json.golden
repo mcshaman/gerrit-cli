@@ -1,18 +1,34 @@
 [
   {
     "name": "Administrators",
-    "uuid": "uuid-admins",
+    "uuid": "0000000000000000000000000000000000000001",
     "description": "Gerrit Site Administrators",
     "ownerName": "Administrators",
-    "ownerUuid": "uuid-admins",
+    "ownerUuid": "0000000000000000000000000000000000000001",
+    "visibleToAll": false
+  },
+  {
+    "name": "Blocked Users",
+    "uuid": "0000000000000000000000000000000000000002",
+    "description": "Blocked users. Add spammers to this group.",
+    "ownerName": "Administrators",
+    "ownerUuid": "0000000000000000000000000000000000000001",
     "visibleToAll": false
   },
   {
     "name": "Release Team",
-    "uuid": "uuid-release",
+    "uuid": "0000000000000000000000000000000000000003",
     "description": "People who cut releases",
+    "ownerName": "Release Team",
+    "ownerUuid": "0000000000000000000000000000000000000003",
+    "visibleToAll": false
+  },
+  {
+    "name": "Service Users",
+    "uuid": "0000000000000000000000000000000000000004",
+    "description": "Users who perform batch actions on Gerrit",
     "ownerName": "Administrators",
-    "ownerUuid": "uuid-admins",
+    "ownerUuid": "0000000000000000000000000000000000000001",
     "visibleToAll": true
   }
 ]

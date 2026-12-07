@@ -75,6 +75,11 @@ never carry verification steps.
   copy (the script prints the path) points `gerrit` at it, and `scripts/gerrit_down.sh` removes it.
 - Test data for both is invented and lives in `testing/seed/gerrit.seed`, one REST request per
   line; add what a new test needs there.
+- The Gerrit replies that `internal/cli`'s golden tests replay are recorded from the Docker
+  Gerrit into `internal/cli/testdata/gerrit/` by `scripts/record_fixtures.sh`, never written by
+  hand or taken from a real server. To change one, change the seed, re-record, run
+  `go test ./internal/cli/ -update` and check the golden diffs. Hand-write a reply only for a
+  case the Docker Gerrit can't produce (an error, a vote from several people), and say so.
 
 ### Safety and privacy (non-negotiable)
 
@@ -168,6 +173,7 @@ any directory). There is no Makefile.
 | `scripts/gerrit_up.sh`            | Start a dev Gerrit (docker compose) with test data                  |
 | `scripts/gerrit_down.sh`          | Remove the dev Gerrit and its data                                  |
 | `scripts/gerrit_seed.sh`          | Load `testing/seed/gerrit.seed` into a local Gerrit                 |
+| `scripts/record_fixtures.sh`      | Record the Gerrit replies unit tests replay, from a Docker Gerrit   |
 | `scripts/build.sh`                | Build `bin/gerrit`                                                  |
 | `scripts/docs.sh`                 | Regenerate `docs/commands/`                                         |
 | `scripts/snapshot.sh`             | Build the release archives into `dist/` (Docker)                    |

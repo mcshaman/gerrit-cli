@@ -1,0 +1,18 @@
+3: Rework the bar
+
+Status:    NEW
+Project:   demo
+Branch:    main
+Owner:     bob
+Patch set: 4 (+5 -9)
+Votes:     Code-Review +2 (Carol Example), Verified -1 (CI Bot)
+Change-Id: I33
+URL:       https://review.example.com/c/demo/+/3
+
+Files (6):
+  M a.go (+0 -0)
+  D b.go (+0 -0)
+  R c.go (+0 -0)
+  C d.go (+0 -0)
+  W e.go (+0 -0)
+  ? f.go (+0 -0)

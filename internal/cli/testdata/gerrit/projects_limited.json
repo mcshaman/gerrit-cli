@@ -1,0 +1,23 @@
+{
+  "All-Projects": {
+    "id": "All-Projects",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/All-Projects"
+      }
+    ]
+  },
+  "All-Users": {
+    "id": "All-Users",
+    "state": "ACTIVE",
+    "web_links": [
+      {
+        "name": "browse",
+        "url": "/plugins/gitiles/All-Users"
+      }
+    ],
+    "_more_projects": true
+  }
+}

@@ -1,3 +1,3 @@
-NUMBER  PROJECT       BRANCH     OWNER          UPDATED           SUBJECT
-101     tools/cli     main       Alice Example  2025-12-06 05:46  Add a progress bar
-98      web/frontend  release-2  bob            2025-12-05 15:53  Fix the login redirect
+NUMBER  PROJECT  BRANCH  OWNER          UPDATED           SUBJECT
+1       demo     main    Administrator  2025-12-05 02:00  Add a progress bar
+2       demo     stable  Administrator  2025-12-05 02:00  Fix the login redirect
