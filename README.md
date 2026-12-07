@@ -147,6 +147,7 @@ scripts/install_git_hooks.sh   # once per clone: refuse pushes to main
 scripts/ci.sh                  # everything GitHub Actions runs (needs Docker)
 scripts/lint.sh                # or one step: lint.sh, lint_fix.sh, audit.sh, test.sh, build.sh
 scripts/itest.sh               # integration tests against a throwaway Gerrit in Docker
+scripts/itest_latest.sh        # the same, plus golden tests, on the newest Gerrit image
 ```
 
 To try commands, including write commands, against a Gerrit of your own:
@@ -162,7 +163,12 @@ The test data is invented: one API request per line in `testing/seed/gerrit.seed
 `scripts/gerrit_seed.sh`. The Gerrit replies the unit tests replay are recorded from that
 Gerrit with `scripts/record_fixtures.sh`.
 
-Needs Go, bash, `shellcheck`, and Docker with Compose for `scripts/itest.sh`, the
+The Gerrit image is pinned in `docker/docker-compose.yml` and `testing/gerrit-seed.yml`. CI
+runs `scripts/itest_latest.sh` nightly, so a new Gerrit release that changes what `gerrit`
+shows fails there. To move to it, change the pinned version in both files, re-record and run
+`go test ./internal/cli/ -update`.
+
+Needs Go, bash, `shellcheck`, and Docker with Compose for `scripts/itest*.sh`, the
 `scripts/gerrit_*.sh` scripts, `scripts/snapshot.sh` and `scripts/release_notes.sh`.
 Contribution rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
 
