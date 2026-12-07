@@ -1,0 +1,31 @@
+// Package gerrit is the transport-neutral view of a Gerrit server that commands use.
+// Commands depend on Client, never on SSH directly, so tests can use gerrittest.Fake and a
+// REST transport can be added later without touching them.
+package gerrit
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// Client runs one Gerrit command and returns its standard output. args are the words after
+// "gerrit", e.g. []string{"ls-projects", "--format", "JSON"}; each is passed as a single
+// argument however many spaces or quotes it holds.
+type Client interface {
+	Run(ctx context.Context, args ...string) ([]byte, error)
+}
+
+// ServerVersion returns the server's version, e.g. "3.14.6".
+func ServerVersion(ctx context.Context, c Client) (string, error) {
+	out, err := c.Run(ctx, "version")
+	if err != nil {
+		return "", fmt.Errorf("get server version: %w", err)
+	}
+	v := strings.TrimPrefix(strings.TrimSpace(string(out)), "gerrit version ")
+	if v == "" {
+		return "", errors.New("get server version: the server sent an empty reply")
+	}
+	return v, nil
+}

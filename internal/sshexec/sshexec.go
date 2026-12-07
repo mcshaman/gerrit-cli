@@ -1,0 +1,89 @@
+// Package sshexec runs Gerrit commands through the system ssh binary, so the user's
+// ~/.ssh/config, agent, keys and known_hosts apply unchanged and the CLI never handles a
+// secret itself.
+package sshexec
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+)
+
+// ErrNoHost is returned when no Gerrit host has been configured.
+var ErrNoHost = errors.New("no Gerrit host configured: pass --host or set GERRIT_HOST")
+
+// Client is a gerrit.Client that runs `ssh <host> gerrit <args…>`.
+type Client struct {
+	Host string // SSH host or ~/.ssh/config alias
+	Port int    // 0 leaves the port to ssh config
+	User string // empty leaves the user to ssh config
+	// Binary is the ssh executable; empty means "ssh" from PATH.
+	Binary string
+}
+
+// Run implements gerrit.Client.
+func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
+	if c.Host == "" {
+		return nil, ErrNoHost
+	}
+	bin := c.Binary
+	if bin == "" {
+		bin = "ssh"
+	}
+	// The binary and arguments come from the user's own settings; Quote keeps each
+	// Gerrit argument a single word on the server.
+	cmd := exec.CommandContext(ctx, bin, c.Args(args)...) //nolint:gosec // see comment above
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		name := "gerrit"
+		if len(args) > 0 {
+			name += " " + args[0]
+		}
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("%s on %s: %s: %w", name, c.Host, msg, err)
+		}
+		return nil, fmt.Errorf("%s on %s: %w", name, c.Host, err)
+	}
+	return stdout.Bytes(), nil
+}
+
+// Args returns the ssh arguments that run `gerrit <args…>` on the host.
+func (c *Client) Args(gerritArgs []string) []string {
+	args := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10"}
+	if c.Port != 0 {
+		args = append(args, "-p", strconv.Itoa(c.Port))
+	}
+	if c.User != "" {
+		args = append(args, "-l", c.User)
+	}
+	args = append(args, "--", c.Host, "gerrit")
+	for _, a := range gerritArgs {
+		args = append(args, Quote(a))
+	}
+	return args
+}
+
+// Quote makes s a single word for Gerrit's SSH command parser, which splits on spaces and
+// understands POSIX single quotes. Words made only of safe characters are left as they are.
+func Quote(s string) string {
+	if s != "" && strings.IndexFunc(s, unsafe) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func unsafe(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return false
+	case strings.ContainsRune("-_./:=@,+%", r):
+		return false
+	}
+	return true
+}

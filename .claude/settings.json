@@ -1,0 +1,36 @@
+{
+	"permissions": {
+		"allow": [
+			"Bash(scripts/ci.sh)",
+			"Bash(scripts/lint.sh)",
+			"Bash(scripts/lint_fix.sh)",
+			"Bash(scripts/audit.sh)",
+			"Bash(scripts/test.sh)",
+			"Bash(scripts/build.sh)",
+			"Bash(scripts/docs.sh)",
+			"Bash(go test:*)",
+			"Bash(go vet:*)",
+			"Bash(go build:*)",
+			"Bash(go tool -modfile=tools/go.mod golangci-lint:*)",
+			"Bash(shellcheck:*)",
+			"Bash(git status:*)",
+			"Bash(git diff:*)",
+			"Bash(git log:*)"
+		],
+		"deny": [
+			"Bash(ssh * gerrit review*)",
+			"Bash(ssh * gerrit set-*)",
+			"Bash(ssh * gerrit create-*)",
+			"Bash(ssh * gerrit delete-*)",
+			"Bash(ssh * gerrit rename-*)",
+			"Bash(ssh * gerrit index*)",
+			"Bash(ssh * gerrit flush-caches*)",
+			"Bash(ssh * gerrit gc*)",
+			"Bash(ssh * gerrit plugin*)",
+			"Bash(git push --no-verify*)",
+			"Bash(git push * --no-verify*)",
+			"Bash(git commit --no-verify*)",
+			"Bash(git commit * --no-verify*)"
+		]
+	}
+}

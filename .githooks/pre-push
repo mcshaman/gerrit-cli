@@ -1,0 +1,3 @@
+#!/bin/bash
+# Git requires this exact hook name; the logic lives in scripts/ (shellchecked).
+exec "$(git rev-parse --show-toplevel)/scripts/check_push_target.sh" "$@"
