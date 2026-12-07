@@ -53,12 +53,27 @@ type changeAction struct {
 	done    string // past tense, e.g. "Abandoned"
 	confirm bool   // ask first, unless --yes
 	message bool   // takes --message
+	example string
 }
 
 var changeActions = []changeAction{
-	{gerrit.Abandon, "abandon", "Abandon a change", "Abandon", "Abandoned", true, true},
-	{gerrit.Restore, "restore", "Restore an abandoned change", "Restore", "Restored", false, true},
-	{gerrit.Submit, "submit", "Submit a change so it merges", "Submit", "Submitted", true, false},
+	{
+		gerrit.Abandon, "abandon", "Abandon a change", "Abandon", "Abandoned", true, true,
+		"  gerrit change abandon 12345\n" +
+			"  gerrit change abandon 12345 -m \"Replaced by 12346\" --yes\n" +
+			"  gerrit change abandon 12345 --dry-run",
+	},
+	{
+		gerrit.Restore, "restore", "Restore an abandoned change", "Restore", "Restored", false, true,
+		"  gerrit change restore 12345\n" +
+			"  gerrit change restore 12345 -m \"Still needed after all\" --dry-run",
+	},
+	{
+		gerrit.Submit, "submit", "Submit a change so it merges", "Submit", "Submitted", true, false,
+		"  gerrit change submit 12345\n" +
+			"  gerrit change submit 12345 --yes\n" +
+			"  gerrit change submit 12345 --dry-run",
+	},
 }
 
 func newChangeActionCmd(st *state, a changeAction) *cobra.Command {
@@ -67,7 +82,7 @@ func newChangeActionCmd(st *state, a changeAction) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               a.use + " <number|Change-Id>",
 		Short:             a.short,
-		Example:           fmt.Sprintf("  gerrit change %s 12345\n  gerrit change %s 12345 --dry-run", a.use, a.use),
+		Example:           a.example,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {

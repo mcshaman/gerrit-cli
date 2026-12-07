@@ -24,9 +24,12 @@ Or download a prebuilt Linux binary (amd64 or arm64) from
 your `PATH`:
 
 ```sh
-tar -xzf gerrit-cli_*_linux_amd64.tar.gz gerrit
+tar -xzf gerrit-cli_*_linux_amd64.tar.gz gerrit man
 install -m 755 gerrit ~/.local/bin/
+install -m 644 -D -t ~/.local/share/man/man1 man/man1/*.1
 ```
+
+The archives include man pages from v0.8.0 (`man gerrit`, `man gerrit-change-list`).
 
 ## Setup
 
@@ -105,7 +108,8 @@ skips the question, and they refuse to run without it when there is no terminal 
 `review` checks afterwards that each vote landed, because Gerrit quietly skips a label the
 change doesn't have.
 
-Full reference: [docs/commands/gerrit.md](docs/commands/gerrit.md).
+Every command has examples in `gerrit <command> --help`. Full reference:
+[docs/commands/gerrit.md](docs/commands/gerrit.md), or the man pages.
 
 ## Shell completion
 

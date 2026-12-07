@@ -2,6 +2,13 @@
 
 Set up and show connection settings
 
+### Examples
+
+```
+  gerrit config init --host review.example.com
+  gerrit config show
+```
+
 ### Options
 
 ```

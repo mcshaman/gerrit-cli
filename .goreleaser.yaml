@@ -5,6 +5,11 @@ version: 2
 
 project_name: gerrit-cli
 
+# Man pages for the archives, dated and versioned from the commit so builds are reproducible.
+before:
+  hooks:
+    - go run ./internal/tools/gendocs -man -version v{{ .Version }} -date {{ .CommitTimestamp }} man
+
 builds:
   - id: gerrit
     main: ./cmd/gerrit
@@ -31,6 +36,9 @@ archives:
     files:
       - LICENSE
       - README.md
+      - src: man/*.1
+        dst: man/man1
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt
