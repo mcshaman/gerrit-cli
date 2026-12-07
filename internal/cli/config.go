@@ -60,7 +60,8 @@ func newConfigInitCmd(st *state) *cobra.Command {
 			if err := config.Save(st.configPath, settings, force); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Saved %s\nCheck the connection with: gerrit version\n", st.configPath)
+			fmt.Fprintf(cmd.OutOrStdout(), "Saved %s\nCheck the connection with: gerrit version\n"+
+				"Then fill the completion cache with: gerrit cache refresh\n", st.configPath)
 			return nil
 		},
 	}

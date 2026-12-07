@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/output"
 
@@ -94,6 +95,12 @@ func newChangeListCmd(st *state) *cobra.Command {
 	fl.IntVarP(&f.Limit, "limit", "n", 25, "list at most this many changes (0 for the server's limit)")
 	fl.BoolVarP(&allProjects, "all-projects", "A", false, "don't limit the list to the current repository's project")
 	fl.BoolVar(&asJSON, "json", false, "print JSON")
+	_ = cmd.RegisterFlagCompletionFunc("owner", st.complete(completion.Accounts, nil))
+	_ = cmd.RegisterFlagCompletionFunc("reviewer", st.complete(completion.Accounts, nil))
+	_ = cmd.RegisterFlagCompletionFunc("project", st.complete(completion.Projects, nil))
+	_ = cmd.RegisterFlagCompletionFunc("branch", st.complete(completion.Branches, st.projectFlagOrRepo))
+	_ = cmd.RegisterFlagCompletionFunc("status",
+		cobra.FixedCompletions([]string{"open", "merged", "abandoned", "closed", "all"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }
 
@@ -104,7 +111,8 @@ func newChangeViewCmd(st *state) *cobra.Command {
 		Short: "Show a change: status, votes, reviewers, files and comments",
 		Example: "  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments",
-		Args: cobra.ExactArgs(1),
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {
