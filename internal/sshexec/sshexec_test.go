@@ -75,7 +75,7 @@ func fakeSSH(t *testing.T, body string) string {
 }
 
 func TestRun(t *testing.T) {
-	c := sshexec.Client{Host: "review", Binary: fakeSSH(t, `printf '%s\n' "$@"`)}
+	c := sshexec.Client{Host: "review", Command: fakeSSH(t, `printf '%s\n' "$@"`)}
 
 	out, err := c.Run(t.Context(), "version")
 	if err != nil {
@@ -89,8 +89,8 @@ func TestRun(t *testing.T) {
 
 func TestRunReportsSSHErrors(t *testing.T) {
 	c := sshexec.Client{
-		Host:   "review",
-		Binary: fakeSSH(t, `echo 'Permission denied (publickey).' >&2; exit 255`),
+		Host:    "review",
+		Command: fakeSSH(t, `echo 'Permission denied (publickey).' >&2; exit 255`),
 	}
 
 	_, err := c.Run(t.Context(), "version")
@@ -105,7 +105,7 @@ func TestRunReportsSSHErrors(t *testing.T) {
 }
 
 func TestRunWithoutStderr(t *testing.T) {
-	c := sshexec.Client{Host: "review", Binary: fakeSSH(t, "exit 3")}
+	c := sshexec.Client{Host: "review", Command: fakeSSH(t, "exit 3")}
 
 	if _, err := c.Run(t.Context(), "version"); err == nil || !strings.Contains(err.Error(), "exit status 3") {
 		t.Fatalf("Run() error = %v, want one mentioning exit status 3", err)
@@ -166,7 +166,7 @@ func TestBranches(t *testing.T) {
 	}
 	// git runs: ssh [options] host "git-upload-pack '/tools/cli'". Serve it from root.
 	ssh := fakeSSH(t, `for last; do :; done; eval "$(printf '%s' "$last" | sed "s|'/|'`+root+`/|")"`)
-	c := sshexec.Client{Host: "review", Port: 29418, Binary: ssh}
+	c := sshexec.Client{Host: "review", Port: 29418, Command: ssh}
 
 	got, err := c.Branches(t.Context(), "tools/cli")
 	if err != nil {
@@ -182,5 +182,19 @@ func TestBranches(t *testing.T) {
 	var none sshexec.Client
 	if _, err := none.Branches(t.Context(), "x"); !errors.Is(err, sshexec.ErrNoHost) {
 		t.Fatalf("Branches() without host = %v, want %v", err, sshexec.ErrNoHost)
+	}
+}
+
+func TestRunWithCommandOptions(t *testing.T) {
+	// The command is run by sh, so it can carry options and quoted paths.
+	script := fakeSSH(t, `printf '%s\n' "$@"`)
+	c := sshexec.Client{Host: "review", Command: sshexec.Quote(script) + " -F '/tmp/my config'"}
+	out, err := c.Run(t.Context(), "version")
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	want := strings.Join(append([]string{"-F", "/tmp/my config"}, c.Args([]string{"version"})...), "\n") + "\n"
+	if string(out) != want {
+		t.Fatalf("Run() output = %q, want %q", out, want)
 	}
 }

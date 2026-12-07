@@ -37,7 +37,7 @@ type result struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	for _, name := range []string{"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER"} {
+	for _, name := range []string{"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)

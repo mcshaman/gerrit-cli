@@ -27,9 +27,10 @@ var errNoHost = errors.New("no Gerrit host configured: run `gerrit config init`,
 
 // Options are the connection settings shared by every command.
 type Options struct {
-	Host string
-	Port int
-	User string
+	Host       string
+	Port       int
+	User       string
+	SSHCommand string // replaces "ssh"; empty means ssh from PATH
 }
 
 // Deps holds what commands need from the outside world, so tests can replace it.
@@ -48,7 +49,7 @@ type Deps struct {
 func DefaultDeps() Deps {
 	return Deps{
 		NewClient: func(o Options) gerrit.Client {
-			return &sshexec.Client{Host: o.Host, Port: o.Port, User: o.User}
+			return &sshexec.Client{Host: o.Host, Port: o.Port, User: o.User, Command: o.SSHCommand}
 		},
 		ConfigPath:   config.DefaultPath,
 		GitRemoteURL: gitrepo.RemoteURL,
@@ -124,7 +125,7 @@ func NewRootCmd(deps Deps) *cobra.Command {
 // resolve merges the settings: default, then config file, then environment, then flags.
 func (st *state) resolve(cmd *cobra.Command) {
 	st.opts = Options{Port: DefaultPort}
-	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set"}
+	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set", "ssh_command": "default"}
 	st.err = st.loadConfig()
 	if st.err == nil {
 		st.err = st.applyEnv()
@@ -161,6 +162,9 @@ func (st *state) loadConfig() error {
 	if file.User != "" {
 		st.opts.User, st.sources["user"] = file.User, "config file"
 	}
+	if file.SSHCommand != "" {
+		st.opts.SSHCommand, st.sources["ssh_command"] = file.SSHCommand, "config file"
+	}
 	return nil
 }
 
@@ -170,6 +174,9 @@ func (st *state) applyEnv() error {
 	}
 	if v, ok := os.LookupEnv("GERRIT_USER"); ok {
 		st.opts.User, st.sources["user"] = v, "env GERRIT_USER"
+	}
+	if v, ok := os.LookupEnv("GERRIT_SSH_COMMAND"); ok {
+		st.opts.SSHCommand, st.sources["ssh_command"] = v, "env GERRIT_SSH_COMMAND"
 	}
 	if v, ok := os.LookupEnv("GERRIT_PORT"); ok {
 		port, err := strconv.Atoi(v)

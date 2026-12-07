@@ -25,8 +25,9 @@ type Client struct {
 	Host string // SSH host or ~/.ssh/config alias
 	Port int    // 0 leaves the port to ssh config
 	User string // empty leaves the user to ssh config
-	// Binary is the ssh executable; empty means "ssh" from PATH.
-	Binary string
+	// Command replaces "ssh", e.g. "ssh -F ~/.ssh/gerrit_config". It is run by sh, like git's
+	// GIT_SSH_COMMAND, so it may hold options and quoted paths.
+	Command string
 }
 
 // Run implements gerrit.Client.
@@ -34,13 +35,14 @@ func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
 	if c.Host == "" {
 		return nil, ErrNoHost
 	}
-	bin := c.Binary
-	if bin == "" {
-		bin = "ssh"
-	}
-	// The binary and arguments come from the user's own settings; Quote keeps each
+	// The command and arguments come from the user's own settings; Quote keeps each
 	// Gerrit argument a single word on the server.
-	cmd := exec.CommandContext(ctx, bin, c.Args(args)...) //nolint:gosec // see comment above
+	name, argv := "ssh", c.Args(args)
+	if c.Command != "" {
+		// sh runs the user's command with our arguments appended, as "$@".
+		name, argv = "sh", append([]string{"-c", c.Command + ` "$@"`, "gerrit-ssh"}, argv...)
+	}
+	cmd := exec.CommandContext(ctx, name, argv...) //nolint:gosec // see above
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -90,13 +92,13 @@ func (c *Client) RepoURL(project string) string {
 	return u.String()
 }
 
-// sshCommand is the ssh git runs: the same binary and options as Run, quoted for git's shell.
+// sshCommand is the ssh git runs: the same command and options as Run.
 func (c *Client) sshCommand() string {
-	bin := c.Binary
-	if bin == "" {
-		bin = "ssh"
+	command := c.Command
+	if command == "" {
+		command = "ssh"
 	}
-	return Quote(bin) + " -o BatchMode=yes -o ConnectTimeout=10"
+	return command + " -o BatchMode=yes -o ConnectTimeout=10"
 }
 
 // ParseHeads reads `git ls-remote --heads` output and returns the branch names, sorted.
