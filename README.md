@@ -67,7 +67,7 @@ project's changes; pass `--project` or `--all-projects` (`-A`) to change that. E
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`.
 
-The list, view and `config show` commands take `--json` for scripting, e.g.
+Every read command takes `--json` for scripting, e.g.
 `gerrit project list --json | jq -r '.[].name'`.
 
 Full reference: [docs/commands/gerrit.md](docs/commands/gerrit.md).
