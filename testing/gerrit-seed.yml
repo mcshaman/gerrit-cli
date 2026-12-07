@@ -7,7 +7,7 @@ services:
 
   gerrit-seed:
     # The Gerrit image already has bash and curl.
-    image: 'gerritcodereview/gerrit:3.14.6'
+    image: '${GERRIT_IMAGE:-gerritcodereview/gerrit:3.14.6}'
     entrypoint: ['bash', '/seed/gerrit_seed.sh']
     environment:
       GERRIT_URL: 'http://gerrit:8080'

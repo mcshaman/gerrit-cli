@@ -64,6 +64,32 @@ type PatchSet struct {
 	SizeDeletions  int          `json:"sizeDeletions"`
 }
 
+// ChangedFiles are the patch set's files without Gerrit's special entries for the commit
+// message, merge list and patch-set-level comments, whose names start with a slash.
+func (ps *PatchSet) ChangedFiles() []FileChange {
+	var files []FileChange
+	for _, f := range ps.Files {
+		if !strings.HasPrefix(f.File, "/") {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// countSize sets the patch set's totals from its files, when the query asked for them
+// (--files): Gerrit before 3.15 counts the commit message in sizeInsertions, so the
+// totals would otherwise depend on the server's version.
+func (ps *PatchSet) countSize() {
+	if len(ps.Files) == 0 {
+		return
+	}
+	ps.SizeInsertions, ps.SizeDeletions = 0, 0
+	for _, f := range ps.ChangedFiles() {
+		ps.SizeInsertions += f.Insertions
+		ps.SizeDeletions += f.Deletions
+	}
+}
+
 // Comment is a message on a change.
 type Comment struct {
 	Timestamp int64   `json:"timestamp"`
@@ -148,6 +174,12 @@ func parseQuery(out []byte) ([]Change, error) {
 		var ch Change
 		if err := json.Unmarshal(line, &ch); err != nil {
 			return nil, fmt.Errorf("query changes: unexpected reply: %w", err)
+		}
+		if ch.CurrentPatchSet != nil {
+			ch.CurrentPatchSet.countSize()
+		}
+		for i := range ch.PatchSets {
+			ch.PatchSets[i].countSize()
 		}
 		changes = append(changes, ch)
 	}

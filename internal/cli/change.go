@@ -219,13 +219,7 @@ func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Loca
 	}
 
 	if ps := ch.CurrentPatchSet; ps != nil {
-		var files []gerrit.FileChange
-		for _, f := range ps.Files {
-			if f.File != "/COMMIT_MSG" && f.File != "/MERGE_LIST" {
-				files = append(files, f)
-			}
-		}
-		if len(files) > 0 {
+		if files := ps.ChangedFiles(); len(files) > 0 {
 			fmt.Fprintf(&b, "\nFiles (%d):\n", len(files))
 			for _, f := range files {
 				fmt.Fprintf(&b, "  %s %s (+%d -%d)\n", fileTypeLetter(f.Type), f.File, f.Insertions, f.Deletions)
