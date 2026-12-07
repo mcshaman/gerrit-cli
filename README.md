@@ -116,10 +116,24 @@ deletes the cache.
 scripts/install_git_hooks.sh   # once per clone: refuse pushes to main
 scripts/ci.sh                  # everything GitHub Actions runs (needs Docker)
 scripts/lint.sh                # or one step: lint.sh, lint_fix.sh, audit.sh, test.sh, build.sh
+scripts/itest.sh               # integration tests against a throwaway Gerrit in Docker
 ```
 
-Needs Go, bash, `shellcheck`, and Docker for `scripts/snapshot.sh` and `scripts/release_notes.sh`. Contribution
-rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
+To try commands, including write commands, against a Gerrit of your own:
+
+```sh
+scripts/gerrit_up.sh     # Gerrit 3.14 (docker compose) on 127.0.0.1, with test data
+export GERRIT_CONFIG="$PWD/.gerrit-dev/gerrit-cli-dev/config.yaml"   # point gerrit at it
+bin/gerrit change list --all-projects
+scripts/gerrit_down.sh   # remove it and its data
+```
+
+The test data is invented: one API request per line in `testing/seed/gerrit.seed`, applied by
+`scripts/gerrit_seed.sh`.
+
+Needs Go, bash, `shellcheck`, and Docker with Compose for `scripts/itest.sh`, the
+`scripts/gerrit_*.sh` scripts, `scripts/snapshot.sh` and `scripts/release_notes.sh`.
+Contribution rules (code, tests, docs, commit messages) are in [AGENTS.md](AGENTS.md).
 
 ```
 gerrit-cli/
@@ -131,12 +145,15 @@ gerrit-cli/
 │   ├── config/                  # Config file
 │   ├── gerrit/                  # Gerrit commands and their results, plus a test fake
 │   ├── gitrepo/                 # Finds the Gerrit project of the current git repo
+│   ├── itest/                   # Integration tests (scripts/itest.sh)
 │   ├── output/                  # Tables and JSON
 │   └── sshexec/                 # Client that runs the system ssh binary
+├── docker/                      # Compose file for the development and test Gerrit
 ├── docs/
 │   ├── commands/                # Generated command reference
 │   └── project-structure.md     # Full annotated layout
 ├── scripts/                     # Lint, test, build and release scripts; git hook checks
+├── testing/                     # Dev Gerrit config templates, seed service and test data
 └── AGENTS.md                    # Rules for contributors and coding agents
 ```
 

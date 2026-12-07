@@ -1,0 +1,13 @@
+---
+
+# A Gerrit for development and integration tests. Ports are bound to 127.0.0.1 only. Started
+# by scripts/gerrit_up.sh and scripts/itest.sh, each under its own COMPOSE_PROJECT_NAME and
+# ports; testing/gerrit-seed.yml adds the service that fills it with test data.
+
+services:
+
+  gerrit:
+    image: 'gerritcodereview/gerrit:3.14.6'
+    ports:
+      - '127.0.0.1:${GERRIT_HTTP_PORT:-18080}:8080'
+      - '127.0.0.1:${GERRIT_SSH_PORT:-29419}:29418'

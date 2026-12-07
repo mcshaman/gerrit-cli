@@ -1,0 +1,13 @@
+# ssh config for the development Gerrit, used by the ssh_command in config.yaml.
+# scripts/gerrit_up.sh copies it to .gerrit-dev/<compose project>/ssh_config, filling in
+# the ${...} values. The host alias is the compose project, so each instance gets its own
+# completion cache. Host keys aren't checked: the server is new each time.
+Host ${COMPOSE_PROJECT_NAME}
+  HostName 127.0.0.1
+  Port ${GERRIT_SSH_PORT}
+  User admin
+  IdentityFile ${STATE_DIR}/id_ed25519
+  IdentitiesOnly yes
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR
