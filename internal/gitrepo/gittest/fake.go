@@ -27,7 +27,17 @@ type Fake struct {
 	Revs            map[string]string // revision names such as FETCH_HEAD to the commit they name
 	// Merges are the files merging a commit into a base conflict in, keyed by
 	// MergeKey(base, commit); an empty list merges cleanly.
-	Merges   map[string][]string
+	Merges map[string][]string
+	// Ancestors says, keyed by MergeKey(a, b), whether a is an ancestor of b; missing
+	// means it isn't.
+	Ancestors map[string]bool
+	// MergeBases and Diffs are keyed by MergeKey(a, b): the common ancestor of a and b,
+	// and the files that differ between them.
+	MergeBases map[string]string
+	Diffs      map[string][]string
+	// Configs are project.config files by the remote name or URL they're fetched from;
+	// a missing one fails, as a ref the user can't read does.
+	Configs  map[string]string
 	failures map[string]error
 	calls    [][]string
 }
@@ -40,6 +50,10 @@ func New() *Fake {
 		Revs:            map[string]string{},
 		DefaultBranches: map[string]string{},
 		Merges:          map[string][]string{},
+		Ancestors:       map[string]bool{},
+		MergeBases:      map[string]string{},
+		Diffs:           map[string][]string{},
+		Configs:         map[string]string{},
 		failures:        map[string]error{},
 	}
 }
@@ -133,6 +147,46 @@ func (f *Fake) MergeTree(_ context.Context, base, commit string) ([]string, erro
 		return nil, fmt.Errorf("gittest: no merge of %s into %s scripted", commit, base)
 	}
 	return slices.Clone(files), nil
+}
+
+// IsAncestor implements gitrepo.Git.
+func (f *Fake) IsAncestor(_ context.Context, a, b string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return a == b || f.Ancestors[MergeKey(a, b)], nil
+}
+
+// MergeBase implements gitrepo.Git.
+func (f *Fake) MergeBase(_ context.Context, a, b string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	base, ok := f.MergeBases[MergeKey(a, b)]
+	if !ok {
+		return "", fmt.Errorf("gittest: no merge base of %s and %s scripted", a, b)
+	}
+	return base, nil
+}
+
+// ChangedFiles implements gitrepo.Git.
+func (f *Fake) ChangedFiles(_ context.Context, from, to string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	files, ok := f.Diffs[MergeKey(from, to)]
+	if !ok {
+		return nil, fmt.Errorf("gittest: no diff of %s and %s scripted", from, to)
+	}
+	return slices.Clone(files), nil
+}
+
+// ProjectConfig implements gitrepo.Git.
+func (f *Fake) ProjectConfig(_ context.Context, source string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cfg, ok := f.Configs[source]
+	if !ok {
+		return "", fmt.Errorf("gittest: can't read refs/meta/config of %s", source)
+	}
+	return cfg, nil
 }
 
 // Run implements gitrepo.Git. It writes nothing; it only records the command.

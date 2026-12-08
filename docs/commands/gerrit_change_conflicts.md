@@ -7,8 +7,14 @@ Check whether a change merges cleanly into its branch
 Checks whether the change's current patch set merges cleanly into the latest
 commit of its target branch, as Gerrit does before it lets you submit. It fetches
 both into the clone you're in and merges them in memory with git (2.38 or later),
-so your working tree and branches stay as they are. Gerrit merges with its own
-code and the project's settings, so in rare cases its answer differs.
+so your working tree and branches stay as they are.
+
+It follows the project's submit settings, read from refs/meta/config: when the
+branch only takes fast-forwards, a change not on top of it needs a rebase; when
+content merges are off, a file changed on both sides conflicts. Settings it
+can't read (a parent project's are often for administrators only) take Gerrit's
+defaults, and it says so. Gerrit merges with its own code, so in rare cases its
+answer still differs.
 
 Without a change, it checks the one HEAD belongs to (the Change-Id in its commit
 message).
