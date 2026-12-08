@@ -125,3 +125,44 @@ func TestLocalHead(t *testing.T) {
 		t.Fatal("Head() outside a repository: error = nil")
 	}
 }
+
+func TestLocalLog(t *testing.T) {
+	repo := newRepo(t)
+	var discard bytes.Buffer
+	err := repo.Run(t.Context(), &discard, &discard,
+		"-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+		"commit", "--quiet", "--allow-empty", "-m", "Second\n\nChange-Id: I2222222222222222222222222222222222222222\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commits, err := repo.Log(t.Context(), 5)
+	if err != nil || len(commits) != 2 {
+		t.Fatalf("Log(5) = %+v, %v; want both commits", commits, err)
+	}
+	if commits[0].ChangeID != "I2222222222222222222222222222222222222222" || commits[1].ChangeID != "" {
+		t.Fatalf("Log(5) = %+v, want HEAD's Change-Id first", commits)
+	}
+	if commits, err := repo.Log(t.Context(), 1); err != nil || len(commits) != 1 {
+		t.Fatalf("Log(1) = %+v, %v", commits, err)
+	}
+	if _, err := (gitrepo.Local{Dir: t.TempDir()}).Log(t.Context(), 1); err == nil {
+		t.Fatal("Log() outside a repository: error = nil")
+	}
+}
+
+func TestLocalDefaultBranch(t *testing.T) {
+	repo := newRepo(t)
+	if got, err := repo.DefaultBranch(t.Context(), "origin"); err != nil || got != "" {
+		t.Fatalf("DefaultBranch() before it's set = %q, %v; want unknown", got, err)
+	}
+	var discard bytes.Buffer
+	if err := repo.Run(t.Context(), &discard, &discard, "remote", "set-head", "origin", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.DefaultBranch(t.Context(), "origin"); err != nil || got != "main" {
+		t.Fatalf("DefaultBranch() = %q, %v; want main", got, err)
+	}
+	if _, err := repo.DefaultBranch(t.Context(), "-x"); err == nil {
+		t.Fatal("DefaultBranch(-x) error = nil")
+	}
+}

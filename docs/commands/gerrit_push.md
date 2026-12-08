@@ -5,8 +5,13 @@ Push the current commit to Gerrit for review
 ### Synopsis
 
 Pushes HEAD to refs/for/<branch> on the remote, creating or updating a change
-for each new commit. The branch defaults to the one the current branch tracks.
-Gerrit's reply, with the change's address, is printed as git shows it.
+for each new commit. Gerrit's reply, with the change's address, is printed as git
+shows it.
+
+Without --branch, it pushes to the branch the current branch tracks. When that
+isn't one on the remote, it asks Gerrit: if HEAD, or a commit it's built on,
+belongs to a change, it pushes to that change's branch; failing that, to the
+remote's default branch. It says which branch it chose, and why.
 
 ```
 gerrit push [flags]
