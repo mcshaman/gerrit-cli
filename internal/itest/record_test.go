@@ -31,10 +31,15 @@ var recordings = []recording{
 	{"changes.json", []string{"query", "--format=JSON", "--", "status:open", "project:demo"}},
 	{"change_detail.json", []string{
 		"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers",
-		"--commit-message", "--", "change:1",
+		"--commit-message", "--dependencies", "--", "change:1",
 	}},
 	{"change_current.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1"}},
 	{"change_patch_sets.json", []string{"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:1"}},
+	{"chain_top.json", []string{"query", "--format=JSON", "--current-patch-set", "--dependencies", "--", "change:10"}},
+	{"chain_open.json", []string{
+		"query", "--format=JSON", "--current-patch-set", "--dependencies", "--",
+		"project:tools/cli", "branch:main", "status:open",
+	}},
 }
 
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.

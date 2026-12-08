@@ -153,3 +153,24 @@ func TestSubmit(t *testing.T) {
 		t.Fatalf("status after submit = %q, want MERGED", status)
 	}
 }
+
+func TestRelationChain(t *testing.T) {
+	// The seeded chain in tools/cli: 10 on 9, and 9 on patch set 1 of 8, which is at 2.
+	code, out, stderr := gerritExit(t, "change", "chain", "10")
+	if code != 1 || !strings.Contains(out, "built on patch set 1 of change 8, which is now at 2") {
+		t.Fatalf("chain of 10: exit %d, %q; want 9 flagged", code, out)
+	}
+	if !strings.HasSuffix(stderr, "  gerrit change rebase 9\n  gerrit change rebase 10\n") {
+		t.Fatalf("chain of 10: stderr %q, want the rebases of 9 then 10", stderr)
+	}
+	if out := gerrit(t, "change", "view", "9"); !strings.Contains(out, "Depends on: 8, patch set 1 (not current") {
+		t.Fatalf("change view 9 = %q, want its outdated dependency", out)
+	}
+
+	// Doing what it says brings the chain up to date.
+	gerrit(t, "change", "rebase", "9")
+	gerrit(t, "change", "rebase", "10")
+	if code, out, _ := gerritExit(t, "change", "chain", "8"); code != 0 || strings.Contains(out, "needs a rebase") {
+		t.Fatalf("chain after the rebases: exit %d, %q; want it up to date", code, out)
+	}
+}

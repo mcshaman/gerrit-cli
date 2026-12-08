@@ -44,6 +44,7 @@ gerrit-cli/
 │   │   └── cache.go             # Completion cache files, one directory per server
 │   ├── cli/
 │   │   ├── cachecmd.go          # gerrit cache refresh|clear
+│   │   ├── chain.go             # gerrit change chain
 │   │   ├── change.go            # gerrit change list|view
 │   │   ├── change_rebase.go     # gerrit change conflicts|rebase
 │   │   ├── change_write.go      # gerrit change topic|abandon|restore|submit
@@ -64,6 +65,7 @@ gerrit-cli/
 │   │   └── config.go            # Config file location, loading and saving
 │   ├── gerrit/
 │   │   ├── accounts.go          # People from recent changes (no account listing over SSH)
+│   │   ├── chain.go             # Relation chains: the stack a change is in, and what needs a rebase
 │   │   ├── changes.go           # Change queries and search operators
 │   │   ├── client.go            # Client interface every command uses (commands, branches, dry-run line); ServerVersion
 │   │   ├── groups.go            # ls-groups, ls-members
@@ -85,7 +87,7 @@ gerrit-cli/
 │   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
 │   │   ├── record_test.go       # Records internal/cli/testdata/gerrit/ (scripts/record_fixtures.sh)
 │   │   ├── ssh_test.go          # Integration tests of the explained ssh failures, with broken ssh configs
-│   │   └── write_test.go        # Integration tests of the write commands, on the seeded sandbox project
+│   │   └── write_test.go        # Integration tests of the write commands and relation chains, on seeded changes
 │   ├── output/
 │   │   └── output.go            # Aligned tables, JSON, timestamps
 │   ├── sshexec/

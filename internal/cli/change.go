@@ -29,6 +29,7 @@ func newChangeCmd(st *state) *cobra.Command {
 		newChangeTopicCmd(st),
 		newChangeConflictsCmd(st),
 		newChangeRebaseCmd(st),
+		newChangeChainCmd(st),
 	)
 	for _, a := range changeActions {
 		cmd.AddCommand(newChangeActionCmd(st, a))
@@ -200,6 +201,20 @@ func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Loca
 	}
 	if labels := labelSummary(ch.CurrentPatchSet); labels != "" {
 		fields = append(fields, []string{"Votes:", labels})
+	}
+	if deps := ch.DependsOn; len(deps) > 0 {
+		dep := fmt.Sprintf("%d, patch set %d", deps[0].Number, deps[0].PatchSet())
+		if !deps[0].IsCurrentPatchSet {
+			dep += " (not current: see gerrit change chain)"
+		}
+		fields = append(fields, []string{"Depends on:", dep})
+	}
+	if len(ch.NeededBy) > 0 {
+		numbers := make([]string, len(ch.NeededBy))
+		for i, d := range ch.NeededBy {
+			numbers[i] = strconv.Itoa(d.Number)
+		}
+		fields = append(fields, []string{"Needed by:", strings.Join(numbers, ", ")})
 	}
 	if len(ch.AllReviewers) > 0 {
 		names := make([]string, len(ch.AllReviewers))
