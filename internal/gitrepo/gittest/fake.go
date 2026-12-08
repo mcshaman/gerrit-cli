@@ -3,6 +3,7 @@ package gittest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -19,6 +20,7 @@ type Fake struct {
 	Remotes  map[string]string // remote name to URL; none means not in a repository
 	Tracking *gitrepo.Upstream // what the current branch tracks; nil means no upstream
 	Branches map[string]string // local branch name to the commit it points at
+	HEAD     gitrepo.Head      // the commit checked out; an empty Commit means none
 	failures map[string]error
 	calls    [][]string
 }
@@ -62,6 +64,16 @@ func (f *Fake) BranchTip(_ context.Context, name string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Branches[name], nil
+}
+
+// Head implements gitrepo.Git.
+func (f *Fake) Head(context.Context) (gitrepo.Head, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.HEAD.Commit == "" {
+		return gitrepo.Head{}, errors.New("gittest: no commit checked out")
+	}
+	return f.HEAD, nil
 }
 
 // Run implements gitrepo.Git. It writes nothing; it only records the command.
