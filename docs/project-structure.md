@@ -78,6 +78,7 @@ gerrit-cli/
 │   │   ├── git.go               # Git interface the commands use, and Local, which runs git
 │   │   ├── gitrepo.go           # Remote URLs parsed to host and project
 │   │   ├── review.go            # git arguments for pushing to Gerrit and checking out patch sets
+│   │   ├── submit.go            # A project's submit settings, from refs/meta/config and its parents
 │   │   └── gittest/
 │   │       └── fake.go          # In-memory Git for tests; records the commands it would run
 │   ├── golden/
