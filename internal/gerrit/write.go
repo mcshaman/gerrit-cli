@@ -17,6 +17,9 @@ const (
 	Abandon  Action = "abandon"
 	Restore  Action = "restore"
 	Submit   Action = "submit"
+	// Rebase rebases the change onto the tip of its branch, as the web UI's Rebase button
+	// does, creating a new patch set. Gerrit refuses when that would conflict.
+	Rebase Action = "rebase"
 )
 
 // Review is a vote, comment or action on a change's current patch set.
@@ -76,7 +79,7 @@ func ReviewArgs(ch Change, r Review) ([]string, error) {
 	}
 	switch r.Action {
 	case NoAction:
-	case Abandon, Restore, Submit:
+	case Abandon, Restore, Submit, Rebase:
 		args = append(args, "--"+string(r.Action))
 	default:
 		return nil, fmt.Errorf("review change %d: unknown action %q", ch.Number, r.Action)

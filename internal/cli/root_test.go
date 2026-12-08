@@ -230,6 +230,9 @@ func TestExecuteExitCodes(t *testing.T) {
 	if !strings.HasPrefix(stderr.String(), "gerrit: ") {
 		t.Fatalf("stderr = %q, want a \"gerrit: \" error line", stderr.String())
 	}
+	if cli.ExitCode(nil) != 0 || cli.ExitCode(errors.New("boom")) != 1 {
+		t.Fatal("ExitCode() isn't 0 for success and 1 for an error")
+	}
 }
 
 func TestVersionJSON(t *testing.T) {

@@ -23,7 +23,13 @@ func newChangeCmd(st *state) *cobra.Command {
 			"  gerrit change view 12345\n" +
 			"  gerrit change submit 12345",
 	}
-	cmd.AddCommand(newChangeListCmd(st), newChangeViewCmd(st), newChangeTopicCmd(st))
+	cmd.AddCommand(
+		newChangeListCmd(st),
+		newChangeViewCmd(st),
+		newChangeTopicCmd(st),
+		newChangeConflictsCmd(st),
+		newChangeRebaseCmd(st),
+	)
 	for _, a := range changeActions {
 		cmd.AddCommand(newChangeActionCmd(st, a))
 	}

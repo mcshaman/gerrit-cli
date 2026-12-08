@@ -45,6 +45,7 @@ gerrit-cli/
 │   ├── cli/
 │   │   ├── cachecmd.go          # gerrit cache refresh|clear
 │   │   ├── change.go            # gerrit change list|view
+│   │   ├── change_rebase.go     # gerrit change conflicts|rebase
 │   │   ├── change_write.go      # gerrit change topic|abandon|restore|submit
 │   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
@@ -67,10 +68,11 @@ gerrit-cli/
 │   │   ├── client.go            # Client interface every command uses (commands, branches, dry-run line); ServerVersion
 │   │   ├── groups.go            # ls-groups, ls-members
 │   │   ├── projects.go          # ls-projects
-│   │   ├── write.go             # Write commands: review, set-reviewers, set-topic; checks votes landed
+│   │   ├── write.go             # Write commands: review (votes, abandon, submit, rebase…), set-reviewers, set-topic; checks votes landed
 │   │   └── gerrittest/
 │   │       └── fake.go          # Scripted Client for tests; fails on unscripted commands
 │   ├── gitrepo/
+│   │   ├── conflicts.go         # Whether a patch set merges cleanly: fetch it and its branch, git merge-tree
 │   │   ├── git.go               # Git interface the commands use, and Local, which runs git
 │   │   ├── gitrepo.go           # Remote URLs parsed to host and project
 │   │   ├── review.go            # git arguments for pushing to Gerrit and checking out patch sets
@@ -79,7 +81,7 @@ gerrit-cli/
 │   ├── golden/
 │   │   └── golden.go            # Golden-file assertions for tests (-update rewrites them)
 │   ├── itest/
-│   │   ├── git_test.go          # Integration tests of push and checkout in clones of the sandbox project
+│   │   ├── git_test.go          # Integration tests of push, checkout, conflicts and rebase in sandbox clones
 │   │   ├── itest_test.go        # Integration tests against a Docker Gerrit (build tag integration)
 │   │   ├── record_test.go       # Records internal/cli/testdata/gerrit/ (scripts/record_fixtures.sh)
 │   │   ├── ssh_test.go          # Integration tests of the explained ssh failures, with broken ssh configs

@@ -1,0 +1,1 @@
+ssh review.example.com gerrit review --project demo --rebase 1,2

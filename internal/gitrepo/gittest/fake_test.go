@@ -42,6 +42,20 @@ func TestFake(t *testing.T) {
 	if got := fake.Calls(); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("Calls() = %q, want %q", got, want)
 	}
+	fake.Revs["FETCH_HEAD"] = "base"
+	fake.Merges[gittest.MergeKey("base", "abc")] = []string{"a.txt"}
+	if commit, err := fake.Commit(t.Context(), "FETCH_HEAD"); err != nil || commit != "base" {
+		t.Errorf("Commit(FETCH_HEAD) = %q, %v", commit, err)
+	}
+	if _, err := fake.Commit(t.Context(), "HEAD"); err == nil {
+		t.Error("Commit(HEAD) error = nil")
+	}
+	if files, err := fake.MergeTree(t.Context(), "base", "abc"); err != nil || !slices.Equal(files, []string{"a.txt"}) {
+		t.Errorf("MergeTree() = %q, %v", files, err)
+	}
+	if _, err := fake.MergeTree(t.Context(), "base", "other"); err == nil {
+		t.Error("MergeTree() of an unscripted merge: error = nil")
+	}
 	if got := fake.CommandLine("switch", "a b"); got != "git switch 'a b'" {
 		t.Errorf("CommandLine() = %q", got)
 	}

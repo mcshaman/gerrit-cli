@@ -109,6 +109,20 @@ func CheckoutArgs(c Checkout) ([][]string, error) {
 	}, nil
 }
 
+// ConflictFetchArgs returns the git command that fetches a branch and a patch set, for a
+// conflict check. The branch comes first, so it is what FETCH_HEAD names afterwards.
+func ConflictFetchArgs(remote, branch string, change, patchSet int) ([]string, error) {
+	if err := checkName("remote", remote); err != nil {
+		return nil, err
+	}
+	if err := checkName("branch", branch); err != nil {
+		return nil, err
+	}
+	return []string{
+		"fetch", "--quiet", "--no-tags", "--", remote, "refs/heads/" + branch, ChangeRef(change, patchSet),
+	}, nil
+}
+
 func checkName(what, name string) error {
 	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n") {
 		return fmt.Errorf("%q is not a %s name", name, what)
