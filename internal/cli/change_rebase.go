@@ -30,8 +30,13 @@ func newChangeConflictsCmd(st *state) *cobra.Command {
 		Long: "Checks whether the change's current patch set merges cleanly into the latest\n" +
 			"commit of its target branch, as Gerrit does before it lets you submit. It fetches\n" +
 			"both into the clone you're in and merges them in memory with git (2.38 or later),\n" +
-			"so your working tree and branches stay as they are. Gerrit merges with its own\n" +
-			"code and the project's settings, so in rare cases its answer differs.\n\n" +
+			"so your working tree and branches stay as they are.\n\n" +
+			"It follows the project's submit settings, read from refs/meta/config: when the\n" +
+			"branch only takes fast-forwards, a change not on top of it needs a rebase; when\n" +
+			"content merges are off, a file changed on both sides conflicts. Settings it\n" +
+			"can't read (a parent project's are often for administrators only) take Gerrit's\n" +
+			"defaults, and it says so. Gerrit merges with its own code, so in rare cases its\n" +
+			"answer still differs.\n\n" +
 			"Without a change, it checks the one HEAD belongs to (the Change-Id in its commit\n" +
 			"message).\n\n" +
 			"Exit status: 0 when it merges cleanly or the change is closed, 1 when it\n" +
@@ -72,6 +77,11 @@ type conflictReport struct {
 	BranchCommit string   `json:"branchCommit,omitempty"`
 	Mergeable    *bool    `json:"mergeable"`
 	Conflicts    []string `json:"conflicts"`
+	// NeedsRebase: the branch only takes fast-forwards and has moved on.
+	NeedsRebase  bool     `json:"needsRebase"`
+	SubmitAction string   `json:"submitAction,omitempty"`
+	ContentMerge *bool    `json:"contentMerge,omitempty"`
+	Assumed      []string `json:"assumed,omitempty"` // settings that couldn't be read
 }
 
 // checkConflicts runs gerrit change conflicts and reports whether the change conflicts.
@@ -105,24 +115,32 @@ func (st *state) checkConflicts(cmd *cobra.Command, args []string, remote string
 	}
 
 	git := st.deps.Git
+	ctx := cmd.Context()
 	if err := checkRemoteProject(cmd, git, remote, ch, "check"); err != nil {
 		return false, err
 	}
-	check, err := gitrepo.CheckMerge(cmd.Context(), git, cmd.ErrOrStderr(), gitrepo.PatchSetRef{
+	// Read the settings first: both read through FETCH_HEAD.
+	rules, rulesErr := gitrepo.ReadSubmitRules(ctx, git, remote, ch.Project)
+	if len(rules.Assumed) > 0 && !asJSON {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Assuming Gerrit's default %s: %v\n", strings.Join(rules.Assumed, " and "), rulesErr)
+	}
+	check, err := gitrepo.CheckMerge(ctx, git, cmd.ErrOrStderr(), gitrepo.PatchSetRef{
 		Remote:   remote,
 		Branch:   ch.Branch,
 		Change:   ch.Number,
 		PatchSet: ps.Number,
 		Revision: ps.Revision,
-	})
+	}, rules)
 	if err != nil {
 		return false, err
 	}
-	mergeable := len(check.Conflicts) == 0
+	mergeable := check.Mergeable()
 	report.BranchCommit, report.Mergeable, report.Conflicts = check.BranchCommit, &mergeable, check.Conflicts
 	if report.Conflicts == nil {
 		report.Conflicts = []string{}
 	}
+	report.NeedsRebase, report.SubmitAction, report.ContentMerge = check.NeedsRebase, rules.Action, &rules.ContentMerge
+	report.Assumed = rules.Assumed
 	if asJSON {
 		return !mergeable, output.JSON(out, report)
 	}
@@ -133,10 +151,23 @@ func (st *state) checkConflicts(cmd *cobra.Command, args []string, remote string
 		return false, err
 	}
 	var b strings.Builder
+	if len(check.Conflicts) == 0 {
+		// Fast forward only, and the branch has moved on: a rebase is all it takes.
+		fmt.Fprintf(&b, "Change %d patch set %d isn't on top of %s, which only takes fast-forwards, "+
+			"so it needs a rebase. Its files don't conflict.\n", ch.Number, ps.Number, target)
+		if _, err := fmt.Fprint(out, b.String()); err != nil {
+			return true, err
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "\nGerrit can rebase it for you:\n  gerrit change rebase %d\n", ch.Number)
+		return true, nil
+	}
 	fmt.Fprintf(&b, "Change %d patch set %d conflicts with %s in %s:\n", ch.Number, ps.Number, target,
 		plural(len(check.Conflicts), "file"))
 	for _, f := range check.Conflicts {
 		fmt.Fprintf(&b, "  %s\n", f)
+	}
+	if !rules.ContentMerge {
+		b.WriteString("The project doesn't allow content merges, so a file changed on both sides conflicts.\n")
 	}
 	if _, err := fmt.Fprint(out, b.String()); err != nil {
 		return true, err
@@ -144,7 +175,7 @@ func (st *state) checkConflicts(cmd *cobra.Command, args []string, remote string
 
 	// Without a change named, HEAD was looked at already; otherwise look now.
 	if head.Commit == "" {
-		head, _ = git.Head(cmd.Context())
+		head, _ = git.Head(ctx)
 	}
 	b.Reset()
 	b.WriteString("\nTo fix it, rebase it locally and upload a new patch set:\n")

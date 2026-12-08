@@ -9,5 +9,8 @@
   "conflicts": [
     "README.md",
     "internal/cli/root.go"
-  ]
+  ],
+  "needsRebase": false,
+  "submitAction": "merge if necessary",
+  "contentMerge": true
 }
