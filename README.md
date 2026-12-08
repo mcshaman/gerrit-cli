@@ -112,11 +112,13 @@ gerrit change topic 12345 progress-bar                 # or --clear to remove th
 gerrit change abandon 12345 -m "Superseded by 12399"
 gerrit change restore 12345
 gerrit change submit 12345
+gerrit change rebase 12345                             # rebase on the server, like the web UI's Rebase button
 
 gerrit push                                    # upload HEAD for review on the branch you track
 gerrit push --topic login-fix -r alice --wip   # with Gerrit's push options
 gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
 gerrit checkout                                # the latest patch set of the change you're on
+gerrit change conflicts                        # does the change you're on still merge into its branch?
 gerrit open 12345                              # open the change in the browser (--print: just the address)
 ```
 
@@ -125,11 +127,19 @@ project's changes, for the branch your current branch tracks; pass `--project`, 
 `--all-branches` or `--all-projects` (`-A`) to change that. `push` uses the same branch by
 default, and a branch made by `checkout` tracks the change's branch, so pushing from it
 uploads a new patch set. `checkout` won't reset a branch you have committed to unless you
-pass `--force`. Without a change number, `checkout`, `change view` and `open` use the change
-HEAD belongs to, found by the `Change-Id` line in its commit message; `checkout` then fetches
-its latest patch set, or says you already have it. Extra
+pass `--force`. Without a change number, `checkout`, `change view`, `change conflicts`,
+`change rebase` and `open` use the change HEAD belongs to, found by the `Change-Id` line in its
+commit message; `checkout` then fetches its latest patch set, or says you already have it. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
+
+`change conflicts` tells you whether a change still merges cleanly into its branch, as the web
+UI's "Merge Conflict" label does. Gerrit's SSH commands don't report that, so it fetches the
+branch and the patch set into the clone you're in and merges them in memory with git (2.38 or
+later), leaving your working tree and branches alone. On a conflict it lists the files and the
+steps to rebase locally, and exits 1; it exits 0 when the change merges cleanly and 2 when it
+couldn't check. `change rebase` is the web UI's Rebase button: it only works without
+conflicts, and otherwise points you to `change conflicts`.
 
 Every read command takes `--json` for scripting, e.g.
 `gerrit project list --json | jq -r '.[].name'`.
@@ -226,7 +236,7 @@ gerrit-cli/
 │   ├── completion/              # Completion values: what to fetch, when to refresh
 │   ├── config/                  # Config file
 │   ├── gerrit/                  # Gerrit commands and their results, plus a test fake
-│   ├── gitrepo/                 # The current git repo: its Gerrit project, push and checkout
+│   ├── gitrepo/                 # The current git repo: its Gerrit project, push, checkout, conflicts
 │   ├── itest/                   # Integration tests (scripts/itest.sh)
 │   ├── output/                  # Tables and JSON
 │   └── sshexec/                 # Client that runs the system ssh binary

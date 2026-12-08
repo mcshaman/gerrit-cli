@@ -7,11 +7,16 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
 // ErrNoUpstream is returned when the current branch doesn't track a remote branch.
 var ErrNoUpstream = errors.New("the current branch has no upstream branch")
+
+// ErrOldGit is returned by MergeTree when git is older than 2.38, which added
+// merge-tree --write-tree.
+var ErrOldGit = errors.New("checking for conflicts needs git 2.38 or later: update git")
 
 // Git runs git in the user's repository. Commands use it, never exec, so tests can fake it.
 type Git interface {
@@ -23,6 +28,11 @@ type Git interface {
 	BranchTip(ctx context.Context, name string) (string, error)
 	// Head returns HEAD's commit and the Change-Id in its message.
 	Head(ctx context.Context) (Head, error)
+	// Commit returns the commit rev names, e.g. FETCH_HEAD.
+	Commit(ctx context.Context, rev string) (string, error)
+	// MergeTree merges commit into base in memory, touching neither the working tree nor
+	// any branch, and returns the files that conflict: none when it merges cleanly.
+	MergeTree(ctx context.Context, base, commit string) ([]string, error)
 	// Run runs git with args, passing its output through, for commands the user watches
 	// (push, fetch, switch).
 	Run(ctx context.Context, stdout, stderr io.Writer, args ...string) error
@@ -97,6 +107,55 @@ func (l Local) Head(ctx context.Context) (Head, error) {
 	}
 	commit, trailers, _ := strings.Cut(strings.TrimSpace(out), "\x00")
 	return Head{Commit: commit, ChangeID: lastChangeID(trailers)}, nil
+}
+
+// Commit implements Git.
+func (l Local) Commit(ctx context.Context, rev string) (string, error) {
+	out, err := l.output(ctx, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("find commit %s: %w", rev, err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// MergeTree implements Git.
+func (l Local) MergeTree(ctx context.Context, base, commit string) ([]string, error) {
+	cmd := l.command(ctx, []string{
+		"merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", "--end-of-options", base, commit,
+	})
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return parseMergeTree(stdout.String(), stderr.String(), err)
+}
+
+// parseMergeTree reads merge-tree -z --name-only --no-messages: the merged tree, then the
+// conflicting files, each ending in NUL. It exits 1 on conflicts but also on some errors,
+// which print nothing on stdout.
+func parseMergeTree(stdout, stderr string, err error) ([]string, error) {
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return nil, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1 && stdout != "":
+	case strings.Contains(stderr, "write-tree"):
+		// Before 2.38: "error: unknown option `write-tree'".
+		return nil, ErrOldGit
+	default:
+		if msg := strings.TrimSpace(stderr); msg != "" {
+			return nil, fmt.Errorf("git merge-tree: %s: %w", msg, err)
+		}
+		return nil, fmt.Errorf("git merge-tree: %w", err)
+	}
+	fields := strings.Split(stdout, "\x00")
+	var files []string
+	for _, f := range fields[1:] {
+		if f != "" && !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+	return files, nil
 }
 
 // lastChangeID is the last Change-Id among a commit's trailers, the one Gerrit uses.

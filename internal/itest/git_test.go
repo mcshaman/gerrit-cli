@@ -53,12 +53,18 @@ func runGit(t *testing.T, dir string, args ...string) string {
 // commit adds a file and commits it with a Change-Id, as Gerrit's commit-msg hook would.
 func commit(t *testing.T, dir, subject string) {
 	t.Helper()
+	name := strings.ReplaceAll(strings.ToLower(subject), " ", "-") + ".txt"
+	commitFile(t, dir, name, subject+"\n", subject)
+}
+
+// commitFile writes content to name and commits it with a Change-Id.
+func commitFile(t *testing.T, dir, name, content, subject string) {
+	t.Helper()
 	id := make([]byte, 20)
 	if _, err := rand.Read(id); err != nil {
 		t.Fatal(err)
 	}
-	name := strings.ReplaceAll(strings.ToLower(subject), " ", "-") + ".txt"
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(subject+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, dir, "add", name)
@@ -202,5 +208,75 @@ func TestChangeListDefaultsToRepoBranch(t *testing.T) {
 	stderr := gerritStderr(t, "change", "list")
 	if !strings.Contains(stderr, "project sandbox, branch main") {
 		t.Fatalf("change list in a sandbox clone: stderr %q, want the project and branch", stderr)
+	}
+}
+
+// gerritExit runs the CLI with args and returns its exit code and output.
+func gerritExit(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code = cli.Execute(t.Context(), args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestConflictsAndRebase(t *testing.T) {
+	dir := cloneSandbox(t)
+	t.Setenv("GIT_EDITOR", "true") // git rebase --continue keeps the message
+
+	// Two changes on main's current commit, then a third that changes main under the first.
+	commitFile(t, dir, "conflicts.txt", "ours\n", "Conflict with main")
+	gerritStderr(t, "push")
+	conflicting := sandboxChange(t, "Conflict with main")
+	runGit(t, dir, "reset", "--quiet", "--hard", "origin/main")
+	commitFile(t, dir, "outdated.txt", "clean\n", "Clean but outdated")
+	gerritStderr(t, "push")
+	clean := sandboxChange(t, "Clean but outdated")
+	runGit(t, dir, "reset", "--quiet", "--hard", "origin/main")
+	commitFile(t, dir, "conflicts.txt", "theirs\n", "Change main under it")
+	gerritStderr(t, "push")
+	mainChange := sandboxChange(t, "Change main under it")
+	gerrit(t, "review", mainChange, "-l", "Code-Review=+2")
+	gerrit(t, "change", "submit", mainChange, "--yes")
+
+	if code, out, _ := gerritExit(t, "change", "conflicts", conflicting); code != 1 || !strings.Contains(out, "  conflicts.txt\n") {
+		t.Fatalf("conflicts of change %s: exit %d, %q; want exit 1 and conflicts.txt", conflicting, code, out)
+	}
+	if code, out, _ := gerritExit(t, "change", "conflicts", clean); code != 0 || !strings.Contains(out, "merges cleanly") {
+		t.Fatalf("conflicts of change %s: exit %d, %q; want it to merge cleanly", clean, code, out)
+	}
+	if code, out, _ := gerritExit(t, "change", "conflicts", mainChange); code != 0 || !strings.Contains(out, "is merged") {
+		t.Fatalf("conflicts of the merged change %s: exit %d, %q", mainChange, code, out)
+	}
+
+	// The server rebases the clean change, but not the conflicting one.
+	if out := gerrit(t, "change", "rebase", clean); !strings.Contains(out, "it is now patch set 2") {
+		t.Fatalf("rebase of change %s = %q, want patch set 2", clean, out)
+	}
+	if out := gerrit(t, "change", "rebase", clean); !strings.Contains(out, "already up to date") {
+		t.Fatalf("second rebase of change %s = %q, want nothing to do", clean, out)
+	}
+	if msg := gerritFails(t, "change", "rebase", conflicting); !strings.Contains(msg, "gerrit change conflicts "+conflicting) {
+		t.Fatalf("rebase of the conflicting change: %q, want a pointer to gerrit change conflicts", msg)
+	}
+
+	// Rebasing locally as the hint says fixes it.
+	gerritStderr(t, "checkout", conflicting)
+	_, _, hint := gerritExit(t, "change", "conflicts")
+	if strings.Contains(hint, "gerrit checkout") || !strings.Contains(hint, "git rebase @{upstream}") {
+		t.Fatalf("hint on the latest patch set = %q, want the rebase steps without a checkout", hint)
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "rebase", "--quiet", "@{upstream}")
+	cmd.Dir = dir
+	if err := cmd.Run(); err == nil {
+		t.Fatal("git rebase @{upstream} didn't conflict")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "conflicts.txt"), []byte("ours and theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "conflicts.txt")
+	runGit(t, dir, "rebase", "--continue")
+	gerritStderr(t, "push")
+	if code, out, _ := gerritExit(t, "change", "conflicts"); code != 0 || !strings.Contains(out, "patch set 2 merges cleanly") {
+		t.Fatalf("conflicts after the local rebase: exit %d, %q; want patch set 2 to merge cleanly", code, out)
 	}
 }

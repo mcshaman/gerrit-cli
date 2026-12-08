@@ -106,7 +106,7 @@ func newCheckoutCmd(st *state) *cobra.Command {
 				return err
 			}
 			git := st.deps.Git
-			if err := checkRemoteProject(cmd, git, remote, ch); err != nil {
+			if err := checkRemoteProject(cmd, git, remote, ch, "check out"); err != nil {
 				return err
 			}
 			co, err := checkoutOf(ch, patchSet)
@@ -176,11 +176,12 @@ func newOpenCmd(st *state) *cobra.Command {
 }
 
 // checkRemoteProject refuses a change from another project than the remote's, which git
-// would otherwise fail to fetch with a less helpful message.
-func checkRemoteProject(cmd *cobra.Command, git gitrepo.Git, remote string, ch gerrit.Change) error {
+// would otherwise fail to fetch with a less helpful message. verb says what the command
+// does with the change, e.g. "check out".
+func checkRemoteProject(cmd *cobra.Command, git gitrepo.Git, remote string, ch gerrit.Change, verb string) error {
 	raw, err := git.RemoteURL(cmd.Context(), remote)
 	if err != nil {
-		return fmt.Errorf("check out change %d: run it inside a clone of %s: %w", ch.Number, ch.Project, err)
+		return fmt.Errorf("%s change %d: run it inside a clone of %s: %w", verb, ch.Number, ch.Project, err)
 	}
 	r, ok := gitrepo.ParseRemoteURL(raw)
 	if ok && r.Project != ch.Project {
