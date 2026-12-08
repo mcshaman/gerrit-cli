@@ -92,15 +92,15 @@ func TestReviewErrors(t *testing.T) {
 func TestReviewer(t *testing.T) {
 	e := writeEnv(t)
 	e.fake.Reply("", "set-reviewers", "--add", "alice", "--add", "Release Team", "1")
-	e.mustRun(t, "reviewer_add", "reviewer", "add", "1", "alice", "Release Team", host)
+	e.mustRun(t, "reviewer_add", "change", "reviewer", "add", "1", "alice", "Release Team", host)
 
 	e.fake.Reply("", "set-reviewers", "--remove", "bob", "1")
-	res := e.mustRun(t, "", "reviewer", "remove", "1", "bob", host)
+	res := e.mustRun(t, "", "change", "reviewer", "remove", "1", "bob", host)
 	if want := "Removed reviewers from change 1 \"Add a progress bar\": bob\n"; res.stdout != want {
 		t.Fatalf("reviewer remove = %q, want %q", res.stdout, want)
 	}
 
-	res = e.mustRun(t, "", "reviewer", "add", "1", "carol", host, "--dry-run")
+	res = e.mustRun(t, "", "change", "reviewer", "add", "1", "carol", host, "--dry-run")
 	if want := "ssh review.example.com gerrit set-reviewers --add carol 1\n"; res.stdout != want {
 		t.Fatalf("reviewer add --dry-run = %q, want %q", res.stdout, want)
 	}
@@ -108,11 +108,22 @@ func TestReviewer(t *testing.T) {
 		t.Fatal("reviewer add --dry-run ran the command")
 	}
 
-	if res := e.run(t, "reviewer", "add", "1", "--", "-x", host); res.err == nil {
+	if res := e.run(t, "change", "reviewer", "add", "1", "--", "-x", host); res.err == nil {
 		t.Fatal("reviewer add -x error = nil, want an error")
 	}
-	if res := e.run(t, "reviewer", "add", "1", host); res.err == nil {
+	if res := e.run(t, "change", "reviewer", "add", "1", host); res.err == nil {
 		t.Fatal("reviewer add without reviewers error = nil, want an error")
+	}
+}
+
+func TestReviewerAtTheRoot(t *testing.T) {
+	// The old place still works for now, and says where it moved.
+	e := writeEnv(t)
+	e.fake.Reply("", "set-reviewers", "--add", "alice", "1")
+	res := e.mustRun(t, "", "reviewer", "add", "1", "alice", host)
+	if res.stdout != "Added reviewers to change 1 \"Add a progress bar\": alice\n" ||
+		res.stderr != "Note: use `gerrit change reviewer add`; `gerrit reviewer add` will be removed.\n" {
+		t.Fatalf("reviewer add at the root: stdout %q, stderr %q", res.stdout, res.stderr)
 	}
 }
 

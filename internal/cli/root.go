@@ -111,6 +111,49 @@ func ExitCode(err error) int {
 	}
 }
 
+// Groups of the root command's subcommands in --help.
+const (
+	commandsGroup  = "commands"
+	shortcutsGroup = "shortcuts"
+)
+
+// shortcut makes cmd, a second copy of a gerrit change command, the same command at the root.
+func shortcut(cmd *cobra.Command) *cobra.Command {
+	name := cmd.Name()
+	cmd.GroupID = shortcutsGroup
+	cmd.Short = fmt.Sprintf("%s (gerrit change %s)", cmd.Short, name)
+	cmd.Example = strings.ReplaceAll(cmd.Example, "gerrit change "+name, "gerrit "+name)
+	long := cmd.Long
+	if long == "" {
+		long = cmd.Short + "."
+	}
+	cmd.Long = fmt.Sprintf("Shortcut for `gerrit change %s`.\n\n%s", name, long)
+	return cmd
+}
+
+// deprecated keeps cmd, a second copy of a gerrit change command that used to be at the
+// root, working there for now: hidden, and saying on stderr to use the new one. (Cobra's
+// Deprecated would say it on stdout, in the way of --json.)
+func deprecated(cmd *cobra.Command) *cobra.Command {
+	var mark func(c *cobra.Command, path string)
+	mark = func(c *cobra.Command, path string) {
+		path += " " + c.Name()
+		c.Hidden = true
+		c.Example = strings.ReplaceAll(c.Example, "gerrit change "+cmd.Name(), "gerrit "+cmd.Name())
+		if run := c.RunE; run != nil {
+			c.RunE = func(c *cobra.Command, args []string) error {
+				fmt.Fprintf(c.ErrOrStderr(), "Note: use `gerrit change%s`; `gerrit%s` will be removed.\n", path, path)
+				return run(c, args)
+			}
+		}
+		for _, sub := range c.Commands() {
+			mark(sub, path)
+		}
+	}
+	mark(cmd, "")
+	return cmd
+}
+
 // state is shared by every command: the resolved settings and where each came from.
 type state struct {
 	deps        Deps
@@ -153,19 +196,29 @@ func NewRootCmd(deps Deps) *cobra.Command {
 	f.IntVar(&st.flags.Port, "port", DefaultPort, "Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT)")
 	f.StringVar(&st.flags.User, "user", "", "Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)")
 
+	root.AddGroup(
+		&cobra.Group{ID: commandsGroup, Title: "Commands:"},
+		&cobra.Group{ID: shortcutsGroup, Title: "Shortcuts for the change commands you use most:"},
+	)
 	root.AddCommand(
 		newVersionCmd(st),
 		newConfigCmd(st),
 		newProjectCmd(st),
 		newChangeCmd(st),
-		newReviewCmd(st),
-		newReviewerCmd(st),
-		newPushCmd(st),
-		newCheckoutCmd(st),
-		newOpenCmd(st),
 		newGroupCmd(st),
 		newCacheCmd(st),
 		newCompletionCmd(),
+	)
+	for _, cmd := range root.Commands() {
+		cmd.GroupID = commandsGroup
+	}
+	root.SetHelpCommandGroupID(commandsGroup)
+	root.AddCommand(
+		shortcut(newPushCmd(st)),
+		shortcut(newCheckoutCmd(st)),
+		shortcut(newReviewCmd(st)),
+		shortcut(newOpenCmd(st)),
+		deprecated(newReviewerCmd(st)),
 	)
 	offerNothingByDefault(root)
 	return root

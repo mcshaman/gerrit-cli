@@ -16,9 +16,9 @@ func newReviewCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "review <number|Change-Id>",
 		Short: "Vote on and comment on a change's current patch set",
-		Example: "  gerrit review 12345 --label Code-Review=+2\n" +
-			"  gerrit review 12345 -l Code-Review=-1 -m \"Needs a test\"\n" +
-			"  gerrit review 12345 -l Code-Review=+1 -l Verified=+1 --dry-run",
+		Example: "  gerrit change review 12345 --label Code-Review=+2\n" +
+			"  gerrit change review 12345 -l Code-Review=-1 -m \"Needs a test\"\n" +
+			"  gerrit change review 12345 -l Code-Review=+1 -l Verified=+1 --dry-run",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -67,8 +67,8 @@ func newReviewerCmd(st *state) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reviewer",
 		Short: "Add or remove a change's reviewers",
-		Example: "  gerrit reviewer add 12345 alice\n" +
-			"  gerrit reviewer remove 12345 bob",
+		Example: "  gerrit change reviewer add 12345 alice\n" +
+			"  gerrit change reviewer remove 12345 bob",
 	}
 	cmd.AddCommand(newReviewerEditCmd(st, true), newReviewerEditCmd(st, false))
 	return cmd
@@ -78,11 +78,11 @@ func newReviewerCmd(st *state) *cobra.Command {
 func newReviewerEditCmd(st *state, add bool) *cobra.Command {
 	w := &writeCmd{st: st}
 	use, short, verb := "remove", "Remove reviewers from a change", "Removed reviewers from"
-	example := "  gerrit reviewer remove 12345 bob\n  gerrit reviewer remove 12345 bob --dry-run"
+	example := "  gerrit change reviewer remove 12345 bob\n  gerrit change reviewer remove 12345 bob --dry-run"
 	if add {
 		use, short, verb = "add", "Add people or groups as reviewers of a change", "Added reviewers to"
-		example = "  gerrit reviewer add 12345 alice bob@example.com\n" +
-			"  gerrit reviewer add 12345 \"Release Team\" --dry-run"
+		example = "  gerrit change reviewer add 12345 alice bob@example.com\n" +
+			"  gerrit change reviewer add 12345 \"Release Team\" --dry-run"
 	}
 	cmd := &cobra.Command{
 		Use:               use + " <number|Change-Id> <reviewer>...",
