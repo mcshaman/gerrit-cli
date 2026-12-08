@@ -98,15 +98,15 @@ func TestReviewers(t *testing.T) {
 		return names
 	}
 
-	gerrit(t, "reviewer", "add", number, "alice", "bob")
+	gerrit(t, "change", "reviewer", "add", number, "alice", "bob")
 	if got := reviewers(); !slices.Contains(got, "alice") || !slices.Contains(got, "bob") {
 		t.Fatalf("reviewers after add = %q, want alice and bob", got)
 	}
-	gerrit(t, "reviewer", "remove", number, "bob")
+	gerrit(t, "change", "reviewer", "remove", number, "bob")
 	if got := reviewers(); slices.Contains(got, "bob") || !slices.Contains(got, "alice") {
 		t.Fatalf("reviewers after remove = %q, want alice without bob", got)
 	}
-	if msg := gerritFails(t, "reviewer", "add", number, "nobody-by-this-name"); msg == "" {
+	if msg := gerritFails(t, "change", "reviewer", "add", number, "nobody-by-this-name"); msg == "" {
 		t.Error("adding an unknown reviewer printed no error")
 	}
 }

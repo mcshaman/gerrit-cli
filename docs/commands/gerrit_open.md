@@ -1,8 +1,10 @@
 ## gerrit open
 
-Open a change in the web browser
+Open a change in the web browser (gerrit change open)
 
 ### Synopsis
+
+Shortcut for `gerrit change open`.
 
 Opens the change in the web browser; without one, the change HEAD belongs to.
 

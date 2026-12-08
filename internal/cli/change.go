@@ -21,6 +21,7 @@ func newChangeCmd(st *state) *cobra.Command {
 		Short: "Find, inspect and update changes",
 		Example: "  gerrit change list --owner self\n" +
 			"  gerrit change view 12345\n" +
+			"  gerrit change checkout 12345\n" +
 			"  gerrit change submit 12345",
 	}
 	cmd.AddCommand(
@@ -30,6 +31,11 @@ func newChangeCmd(st *state) *cobra.Command {
 		newChangeConflictsCmd(st),
 		newChangeRebaseCmd(st),
 		newChangeChainCmd(st),
+		newCheckoutCmd(st),
+		newOpenCmd(st),
+		newPushCmd(st),
+		newReviewCmd(st),
+		newReviewerCmd(st),
 	)
 	for _, a := range changeActions {
 		cmd.AddCommand(newChangeActionCmd(st, a))
