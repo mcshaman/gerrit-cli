@@ -139,8 +139,11 @@ arguments to `change list` are passed to Gerrit as search operators, e.g.
 `change conflicts` tells you whether a change still merges cleanly into its branch, as the web
 UI's "Merge Conflict" label does. Gerrit's SSH commands don't report that, so it fetches the
 branch and the patch set into the clone you're in and merges them in memory with git (2.38 or
-later), leaving your working tree and branches alone. On a conflict it lists the files and the
-steps to rebase locally, and exits 1; it exits 0 when the change merges cleanly and 2 when it
+later), leaving your working tree and branches alone. It follows the project's submit
+settings from `refs/meta/config`: on a branch that only takes fast-forwards, a change that
+isn't on top needs a rebase even without conflicts, and with content merges off, a file
+changed on both sides conflicts. Settings it can't read take Gerrit's defaults, and it says
+so. On a conflict it lists the files and the steps to rebase locally, and exits 1; it exits 0 when the change merges cleanly and 2 when it
 couldn't check. `change rebase` is the web UI's Rebase button: it only works without
 conflicts, and otherwise points you to `change conflicts`.
 
