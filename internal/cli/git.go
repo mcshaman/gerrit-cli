@@ -30,9 +30,9 @@ func newPushCmd(st *state) *cobra.Command {
 			"isn't one on the remote, it asks Gerrit: if HEAD, or a commit it's built on,\n" +
 			"belongs to a change, it pushes to that change's branch; failing that, to the\n" +
 			"remote's default branch. It says which branch it chose, and why.",
-		Example: "  gerrit push\n" +
-			"  gerrit push --branch stable --topic login-fix -r alice -r bob\n" +
-			"  gerrit push --wip --hashtag ux --dry-run",
+		Example: "  gerrit change push\n" +
+			"  gerrit change push --branch stable --topic login-fix -r alice -r bob\n" +
+			"  gerrit change push --wip --hashtag ux --dry-run",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			git := st.deps.Git
@@ -90,10 +90,10 @@ func newCheckoutCmd(st *state) *cobra.Command {
 			"have committed there since, it stops unless --force resets the branch.\n\n" +
 			"Without a change, it takes the one HEAD belongs to (the Change-Id in its commit\n" +
 			"message) and fetches its latest patch set, unless HEAD already is that.",
-		Example: "  gerrit checkout\n" +
-			"  gerrit checkout 12345\n" +
-			"  gerrit checkout 12345 --patch-set 2\n" +
-			"  gerrit checkout 12345 --force --dry-run",
+		Example: "  gerrit change checkout\n" +
+			"  gerrit change checkout 12345\n" +
+			"  gerrit change checkout 12345 --patch-set 2\n" +
+			"  gerrit change checkout 12345 --force --dry-run",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -155,7 +155,7 @@ func newOpenCmd(st *state) *cobra.Command {
 		Use:               "open [<number|Change-Id>]",
 		Short:             "Open a change in the web browser",
 		Long:              "Opens the change in the web browser; without one, the change HEAD belongs to.",
-		Example:           "  gerrit open\n  gerrit open 12345\n  gerrit open 12345 --print",
+		Example:           "  gerrit change open\n  gerrit change open 12345\n  gerrit change open 12345 --print",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {

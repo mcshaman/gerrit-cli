@@ -51,11 +51,11 @@ gerrit-cli/
 │   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
 │   │   ├── current.go           # The change HEAD belongs to, for commands given no change
-│   │   ├── git.go               # gerrit push, checkout, open
+│   │   ├── git.go               # gerrit change push|checkout|open
 │   │   ├── group.go             # gerrit group list|members
 │   │   ├── project.go           # gerrit project list
-│   │   ├── review.go            # gerrit review; gerrit reviewer add|remove
-│   │   ├── root.go              # Root command, settings from config file, env and flags, Execute
+│   │   ├── review.go            # gerrit change review; gerrit change reviewer add|remove
+│   │   ├── root.go              # Root command, its shortcuts, settings from config file, env and flags, Execute
 │   │   ├── version.go           # gerrit version
 │   │   └── write.go             # What write commands share: --dry-run, --yes and the confirmation prompt
 │   ├── completion/

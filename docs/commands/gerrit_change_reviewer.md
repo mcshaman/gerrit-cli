@@ -1,12 +1,12 @@
-## gerrit reviewer
+## gerrit change reviewer
 
 Add or remove a change's reviewers
 
 ### Examples
 
 ```
-  gerrit reviewer add 12345 alice
-  gerrit reviewer remove 12345 bob
+  gerrit change reviewer add 12345 alice
+  gerrit change reviewer remove 12345 bob
 ```
 
 ### Options
@@ -25,7 +25,7 @@ Add or remove a change's reviewers
 
 ### SEE ALSO
 
-* [gerrit](gerrit.md)	 - Work with Gerrit code review from the command line
-* [gerrit reviewer add](gerrit_reviewer_add.md)	 - Add people or groups as reviewers of a change
-* [gerrit reviewer remove](gerrit_reviewer_remove.md)	 - Remove reviewers from a change
+* [gerrit change](gerrit_change.md)	 - Find, inspect and update changes
+* [gerrit change reviewer add](gerrit_change_reviewer_add.md)	 - Add people or groups as reviewers of a change
+* [gerrit change reviewer remove](gerrit_change_reviewer_remove.md)	 - Remove reviewers from a change
 

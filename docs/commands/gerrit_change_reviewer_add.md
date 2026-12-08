@@ -1,23 +1,23 @@
-## gerrit reviewer remove
+## gerrit change reviewer add
 
-Remove reviewers from a change
+Add people or groups as reviewers of a change
 
 ```
-gerrit reviewer remove <number|Change-Id> <reviewer>... [flags]
+gerrit change reviewer add <number|Change-Id> <reviewer>... [flags]
 ```
 
 ### Examples
 
 ```
-  gerrit reviewer remove 12345 bob
-  gerrit reviewer remove 12345 bob --dry-run
+  gerrit change reviewer add 12345 alice bob@example.com
+  gerrit change reviewer add 12345 "Release Team" --dry-run
 ```
 
 ### Options
 
 ```
       --dry-run   print the ssh command instead of running it
-  -h, --help      help for remove
+  -h, --help      help for add
 ```
 
 ### Options inherited from parent commands
@@ -30,5 +30,5 @@ gerrit reviewer remove <number|Change-Id> <reviewer>... [flags]
 
 ### SEE ALSO
 
-* [gerrit reviewer](gerrit_reviewer.md)	 - Add or remove a change's reviewers
+* [gerrit change reviewer](gerrit_change_reviewer.md)	 - Add or remove a change's reviewers
 
