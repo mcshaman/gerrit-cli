@@ -115,7 +115,7 @@ gerrit change restore 12345
 gerrit change submit 12345
 gerrit change rebase 12345                             # rebase on the server, like the web UI's Rebase button
 
-gerrit push                                    # upload HEAD for review on the branch you track
+gerrit push                                    # upload HEAD for review (to the branch you track, see below)
 gerrit push --topic login-fix -r alice --wip   # with Gerrit's push options
 gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
 gerrit checkout                                # the latest patch set of the change you're on
@@ -127,7 +127,9 @@ Inside a git repository cloned from the configured server, `change list` shows o
 project's changes, for the branch your current branch tracks; pass `--project`, `--branch`,
 `--all-branches` or `--all-projects` (`-A`) to change that. `push` uses the same branch by
 default, and a branch made by `checkout` tracks the change's branch, so pushing from it
-uploads a new patch set. `checkout` won't reset a branch you have committed to unless you
+uploads a new patch set. When the current branch doesn't track one (a local branch, or a
+detached HEAD), `push` takes the branch of the change HEAD, or a commit under it, belongs to,
+and failing that the remote's default branch, and says which it chose; `--branch` overrides it. `checkout` won't reset a branch you have committed to unless you
 pass `--force`. Without a change number, `checkout`, `change view`, `change chain`,
 `change conflicts`, `change rebase` and `open` use the change HEAD belongs to, found by the `Change-Id` line in its
 commit message; `checkout` then fetches its latest patch set, or says you already have it. Extra

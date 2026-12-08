@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,11 @@ type Git interface {
 	BranchTip(ctx context.Context, name string) (string, error)
 	// Head returns HEAD's commit and the Change-Id in its message.
 	Head(ctx context.Context) (Head, error)
+	// Log returns HEAD and its first-parent ancestors, nearest first, at most n of them.
+	Log(ctx context.Context, n int) ([]Head, error)
+	// DefaultBranch returns the remote's default branch, as its HEAD names it (set by
+	// git clone, or git remote set-head), e.g. "master"; "" when it isn't known.
+	DefaultBranch(ctx context.Context, remote string) (string, error)
 	// Commit returns the commit rev names, e.g. FETCH_HEAD.
 	Commit(ctx context.Context, rev string) (string, error)
 	// MergeTree merges commit into base in memory, touching neither the working tree nor
@@ -46,7 +52,7 @@ type Upstream struct {
 	Branch string // branch on the remote, without "refs/heads/", e.g. "main"
 }
 
-// Head is the commit checked out.
+// Head is a commit: the one checked out, or one of its ancestors (Log).
 type Head struct {
 	Commit   string
 	ChangeID string // the Change-Id trailer Gerrit adds to commit messages; "" when there is none
@@ -101,12 +107,51 @@ func (l Local) BranchTip(ctx context.Context, name string) (string, error) {
 
 // Head implements Git.
 func (l Local) Head(ctx context.Context) (Head, error) {
-	out, err := l.output(ctx, "log", "-1", "--format=%H%x00%(trailers:key=Change-Id,valueonly)", "HEAD", "--")
+	commits, err := l.Log(ctx, 1)
 	if err != nil {
 		return Head{}, err
 	}
-	commit, trailers, _ := strings.Cut(strings.TrimSpace(out), "\x00")
-	return Head{Commit: commit, ChangeID: lastChangeID(trailers)}, nil
+	return commits[0], nil
+}
+
+// Log implements Git.
+func (l Local) Log(ctx context.Context, n int) ([]Head, error) {
+	out, err := l.output(ctx,
+		"log",
+		"--first-parent",
+		"--max-count="+strconv.Itoa(max(n, 1)),
+		"--format=%H%x00%(trailers:key=Change-Id,valueonly)%x1e",
+		"HEAD",
+		"--",
+	)
+	if err != nil {
+		return nil, err
+	}
+	var commits []Head
+	for record := range strings.SplitSeq(out, "\x1e") {
+		commit, trailers, _ := strings.Cut(strings.TrimSpace(record), "\x00")
+		if commit != "" {
+			commits = append(commits, Head{Commit: commit, ChangeID: lastChangeID(trailers)})
+		}
+	}
+	if len(commits) == 0 {
+		return nil, errors.New("git log: no commits")
+	}
+	return commits, nil
+}
+
+// DefaultBranch implements Git.
+func (l Local) DefaultBranch(ctx context.Context, remote string) (string, error) {
+	if err := checkName("remote", remote); err != nil {
+		return "", err
+	}
+	out, err := l.output(ctx, "symbolic-ref", "--quiet", "--", "refs/remotes/"+remote+"/HEAD")
+	if err != nil {
+		// Not set, which git reports with exit status 1 and no message.
+		return "", nil //nolint:nilerr // an unknown default branch isn't an error
+	}
+	branch, _ := strings.CutPrefix(strings.TrimSpace(out), "refs/remotes/"+remote+"/")
+	return branch, nil
 }
 
 // Commit implements Git.

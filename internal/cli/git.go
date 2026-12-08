@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
@@ -22,8 +24,12 @@ func newPushCmd(st *state) *cobra.Command {
 		Use:   "push",
 		Short: "Push the current commit to Gerrit for review",
 		Long: "Pushes HEAD to refs/for/<branch> on the remote, creating or updating a change\n" +
-			"for each new commit. The branch defaults to the one the current branch tracks.\n" +
-			"Gerrit's reply, with the change's address, is printed as git shows it.",
+			"for each new commit. Gerrit's reply, with the change's address, is printed as git\n" +
+			"shows it.\n\n" +
+			"Without --branch, it pushes to the branch the current branch tracks. When that\n" +
+			"isn't one on the remote, it asks Gerrit: if HEAD, or a commit it's built on,\n" +
+			"belongs to a change, it pushes to that change's branch; failing that, to the\n" +
+			"remote's default branch. It says which branch it chose, and why.",
 		Example: "  gerrit push\n" +
 			"  gerrit push --branch stable --topic login-fix -r alice -r bob\n" +
 			"  gerrit push --wip --hashtag ux --dry-run",
@@ -31,14 +37,14 @@ func newPushCmd(st *state) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			git := st.deps.Git
 			if branch == "" {
-				up, err := git.Upstream(cmd.Context())
-				if errors.Is(err, gitrepo.ErrNoUpstream) || err == nil && up.Remote != remote {
-					return fmt.Errorf("the current branch doesn't track a branch on %s: pass --branch", remote)
-				}
+				target, why, err := st.pushTarget(cmd, remote)
 				if err != nil {
 					return err
 				}
-				branch = up.Branch
+				branch = target
+				if why != "" {
+					fmt.Fprintf(cmd.ErrOrStderr(), "Pushing to %s (%s); pass --branch to choose another.\n", branch, why)
+				}
 			}
 			args, err := gitrepo.PushArgs(remote, branch, o)
 			if err != nil {
@@ -204,4 +210,95 @@ func checkoutOf(ch gerrit.Change, want int) (gitrepo.Checkout, error) {
 			ch.Number, want, ch.CurrentPatchSet.Number)
 	}
 	return gitrepo.Checkout{Change: ch.Number, PatchSet: want, Revision: revision, Target: ch.Branch}, nil
+}
+
+// pushAncestors is how many commits, HEAD included, push looks at for a change to take the
+// branch from.
+const pushAncestors = 20
+
+// pushTarget picks the branch push uploads to when none was given: the one the current
+// branch tracks on remote; else the branch of the change HEAD, or the nearest commit under
+// it, belongs to; else the remote's default branch. why says how it was chosen; it is ""
+// for the tracked branch, the obvious choice.
+func (st *state) pushTarget(cmd *cobra.Command, remote string) (branch, why string, err error) {
+	ctx := cmd.Context()
+	git := st.deps.Git
+	up, err := git.Upstream(ctx)
+	switch {
+	case err == nil && up.Remote == remote:
+		return up.Branch, "", nil
+	case err != nil && !errors.Is(err, gitrepo.ErrNoUpstream):
+		return "", "", err
+	}
+	if branch, why, err := st.branchOfChanges(cmd, remote); branch != "" || err != nil {
+		return branch, why, err
+	}
+	branch, err = git.DefaultBranch(ctx, remote)
+	if err != nil {
+		return "", "", err
+	}
+	if branch != "" {
+		return branch, remote + "'s default branch", nil
+	}
+	return "", "", fmt.Errorf("can't tell which branch to push to: the current branch doesn't track one on %s, "+
+		"HEAD isn't built on a change on Gerrit, and %s's default branch isn't known "+
+		"(git remote set-head %s --auto sets it): pass --branch", remote, remote, remote)
+}
+
+// branchOfChanges returns the branch of the change that HEAD, or the nearest commit under it,
+// belongs to; "" when none does, or there's no Gerrit server or project to ask.
+func (st *state) branchOfChanges(cmd *cobra.Command, remote string) (branch, why string, err error) {
+	ctx := cmd.Context()
+	git := st.deps.Git
+	c, err := st.client()
+	if err != nil {
+		return "", "", nil //nolint:nilerr // without a server to ask, fall back to the default branch
+	}
+	raw, err := git.RemoteURL(ctx, remote)
+	if err != nil {
+		return "", "", nil //nolint:nilerr // git push reports a missing remote better
+	}
+	r, ok := gitrepo.ParseRemoteURL(raw)
+	if !ok {
+		return "", "", nil
+	}
+	commits, err := git.Log(ctx, pushAncestors)
+	if err != nil {
+		return "", "", nil //nolint:nilerr // git push reports a missing commit better
+	}
+	var ids []string
+	for _, h := range commits {
+		if h.ChangeID != "" && !slices.Contains(ids, h.ChangeID) {
+			ids = append(ids, h.ChangeID)
+		}
+	}
+	changes, err := gerrit.FindByChangeIDs(ctx, c, r.Project, ids)
+	if err != nil {
+		return "", "", fmt.Errorf("find the branch to push to (or pass --branch): %w", err)
+	}
+	for i, h := range commits {
+		var match []gerrit.Change
+		var branches []string
+		for _, ch := range changes {
+			if h.ChangeID != "" && ch.ID == h.ChangeID {
+				match = append(match, ch)
+				if !slices.Contains(branches, ch.Branch) {
+					branches = append(branches, ch.Branch)
+				}
+			}
+		}
+		switch {
+		case len(match) == 0:
+			continue
+		case len(branches) > 1:
+			slices.Sort(branches)
+			return "", "", fmt.Errorf("can't tell which branch to push to: Change-Id %s is on branches %s: pass --branch",
+				h.ChangeID, strings.Join(branches, ", "))
+		case i == 0:
+			return branches[0], fmt.Sprintf("HEAD is a patch set of change %d", match[0].Number), nil
+		default:
+			return branches[0], fmt.Sprintf("HEAD is built on change %d", match[0].Number), nil
+		}
+	}
+	return "", "", nil
 }

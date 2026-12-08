@@ -21,7 +21,10 @@ type Fake struct {
 	Tracking *gitrepo.Upstream // what the current branch tracks; nil means no upstream
 	Branches map[string]string // local branch name to the commit it points at
 	HEAD     gitrepo.Head      // the commit checked out; an empty Commit means none
-	Revs     map[string]string // revision names such as FETCH_HEAD to the commit they name
+	Parents  []gitrepo.Head    // HEAD's first-parent ancestors, nearest first
+	// DefaultBranches are each remote's default branch (its HEAD); none means unknown.
+	DefaultBranches map[string]string
+	Revs            map[string]string // revision names such as FETCH_HEAD to the commit they name
 	// Merges are the files merging a commit into a base conflict in, keyed by
 	// MergeKey(base, commit); an empty list merges cleanly.
 	Merges   map[string][]string
@@ -32,11 +35,12 @@ type Fake struct {
 // New returns a Fake that isn't in a repository.
 func New() *Fake {
 	return &Fake{
-		Remotes:  map[string]string{},
-		Branches: map[string]string{},
-		Revs:     map[string]string{},
-		Merges:   map[string][]string{},
-		failures: map[string]error{},
+		Remotes:         map[string]string{},
+		Branches:        map[string]string{},
+		Revs:            map[string]string{},
+		DefaultBranches: map[string]string{},
+		Merges:          map[string][]string{},
+		failures:        map[string]error{},
 	}
 }
 
@@ -84,6 +88,24 @@ func (f *Fake) Head(context.Context) (gitrepo.Head, error) {
 		return gitrepo.Head{}, errors.New("gittest: no commit checked out")
 	}
 	return f.HEAD, nil
+}
+
+// Log implements gitrepo.Git.
+func (f *Fake) Log(_ context.Context, n int) ([]gitrepo.Head, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.HEAD.Commit == "" {
+		return nil, errors.New("gittest: no commit checked out")
+	}
+	commits := append([]gitrepo.Head{f.HEAD}, f.Parents...)
+	return commits[:min(max(n, 1), len(commits))], nil
+}
+
+// DefaultBranch implements gitrepo.Git.
+func (f *Fake) DefaultBranch(_ context.Context, remote string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.DefaultBranches[remote], nil
 }
 
 // Commit implements gitrepo.Git.

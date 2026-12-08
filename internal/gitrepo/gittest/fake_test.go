@@ -56,6 +56,18 @@ func TestFake(t *testing.T) {
 	if _, err := fake.MergeTree(t.Context(), "base", "other"); err == nil {
 		t.Error("MergeTree() of an unscripted merge: error = nil")
 	}
+	if _, err := fake.Log(t.Context(), 2); err == nil {
+		t.Error("Log() without a commit: error = nil")
+	}
+	fake.HEAD = gitrepo.Head{Commit: "c2"}
+	fake.Parents = []gitrepo.Head{{Commit: "c1"}}
+	if log, err := fake.Log(t.Context(), 5); err != nil || len(log) != 2 || log[1].Commit != "c1" {
+		t.Errorf("Log(5) = %+v, %v", log, err)
+	}
+	fake.DefaultBranches["origin"] = "main"
+	if b, _ := fake.DefaultBranch(t.Context(), "origin"); b != "main" {
+		t.Errorf("DefaultBranch(origin) = %q", b)
+	}
 	if got := fake.CommandLine("switch", "a b"); got != "git switch 'a b'" {
 		t.Errorf("CommandLine() = %q", got)
 	}
