@@ -265,3 +265,32 @@ func TestVersionJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcuts(t *testing.T) {
+	// Each shortcut is the gerrit change command of the same name.
+	e := demoClone(t)
+	e.fake.Reply(fixture(t, "change_current.json"), "query", "--format=JSON", "--current-patch-set", "--", "change:1")
+	e.fake.Reply(fixture(t, "change_patch_sets.json"), patchSetArgs...)
+	for _, args := range [][]string{
+		{"push", "--dry-run"},
+		{"checkout", "1", "--dry-run"},
+		{"review", "1", "-l", "Code-Review=+1", "--dry-run"},
+		{"open", "1", "--print"},
+	} {
+		short := e.mustRun(t, "", append(args, "--host", "review.example.com")...)
+		long := e.mustRun(t, "", append(append([]string{"change"}, args...), "--host", "review.example.com")...)
+		if short.stdout != long.stdout || short.stdout == "" {
+			t.Errorf("gerrit %s printed %q, gerrit change %s %q; want the same", args[0], short.stdout, args[0], long.stdout)
+		}
+	}
+
+	res := e.mustRun(t, "", "--help")
+	for _, want := range []string{"Shortcuts for the change commands you use most:\n", "  checkout    ", "(gerrit change checkout)"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("gerrit --help = %q, want %q", res.stdout, want)
+		}
+	}
+	if strings.Contains(res.stdout, "\n  reviewer ") {
+		t.Errorf("gerrit --help lists reviewer, which moved to gerrit change reviewer: %q", res.stdout)
+	}
+}

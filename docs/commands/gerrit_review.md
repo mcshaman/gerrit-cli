@@ -1,6 +1,12 @@
 ## gerrit review
 
-Vote on and comment on a change's current patch set
+Vote on and comment on a change's current patch set (gerrit change review)
+
+### Synopsis
+
+Shortcut for `gerrit change review`.
+
+Vote on and comment on a change's current patch set (gerrit change review).
 
 ```
 gerrit review <number|Change-Id> [flags]
