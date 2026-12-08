@@ -2,13 +2,18 @@
 
 Open a change in the web browser
 
+### Synopsis
+
+Opens the change in the web browser; without one, the change HEAD belongs to.
+
 ```
-gerrit open <number|Change-Id> [flags]
+gerrit open [<number|Change-Id>] [flags]
 ```
 
 ### Examples
 
 ```
+  gerrit open
   gerrit open 12345
   gerrit open 12345 --print
 ```

@@ -21,6 +21,8 @@ type Git interface {
 	Upstream(ctx context.Context) (Upstream, error)
 	// BranchTip returns the commit the local branch points at, or "" when it doesn't exist.
 	BranchTip(ctx context.Context, name string) (string, error)
+	// Head returns HEAD's commit and the Change-Id in its message.
+	Head(ctx context.Context) (Head, error)
 	// Run runs git with args, passing its output through, for commands the user watches
 	// (push, fetch, switch).
 	Run(ctx context.Context, stdout, stderr io.Writer, args ...string) error
@@ -32,6 +34,12 @@ type Git interface {
 type Upstream struct {
 	Remote string // remote name, e.g. "origin"
 	Branch string // branch on the remote, without "refs/heads/", e.g. "main"
+}
+
+// Head is the commit checked out.
+type Head struct {
+	Commit   string
+	ChangeID string // the Change-Id trailer Gerrit adds to commit messages; "" when there is none
 }
 
 // Local is Git for the repository in Dir, or the current directory when Dir is empty.
@@ -79,6 +87,27 @@ func (l Local) BranchTip(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// Head implements Git.
+func (l Local) Head(ctx context.Context) (Head, error) {
+	out, err := l.output(ctx, "log", "-1", "--format=%H%x00%(trailers:key=Change-Id,valueonly)", "HEAD", "--")
+	if err != nil {
+		return Head{}, err
+	}
+	commit, trailers, _ := strings.Cut(strings.TrimSpace(out), "\x00")
+	return Head{Commit: commit, ChangeID: lastChangeID(trailers)}, nil
+}
+
+// lastChangeID is the last Change-Id among a commit's trailers, the one Gerrit uses.
+func lastChangeID(trailers string) string {
+	id := ""
+	for line := range strings.Lines(trailers) {
+		if v := strings.TrimSpace(line); v != "" {
+			id = v
+		}
+	}
+	return id
 }
 
 // Run implements Git.

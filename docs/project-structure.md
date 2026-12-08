@@ -48,6 +48,7 @@ gerrit-cli/
 │   │   ├── change_write.go      # gerrit change topic|abandon|restore|submit
 │   │   ├── completion.go        # gerrit completion; flag and argument completion; background refresh
 │   │   ├── config.go            # gerrit config init|show
+│   │   ├── current.go           # The change HEAD belongs to, for commands given no change
 │   │   ├── git.go               # gerrit push, checkout, open
 │   │   ├── group.go             # gerrit group list|members
 │   │   ├── project.go           # gerrit project list

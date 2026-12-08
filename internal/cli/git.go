@@ -75,25 +75,34 @@ func newCheckoutCmd(st *state) *cobra.Command {
 		dryRun   bool
 	)
 	cmd := &cobra.Command{
-		Use:   "checkout <number|Change-Id>",
+		Use:   "checkout [<number|Change-Id>]",
 		Short: "Fetch a change and switch to it in a local branch",
 		Long: "Fetches the change's current patch set (or --patch-set) into a branch named\n" +
 			"change/<number>/<patch set> and switches to it. The branch tracks the change's\n" +
 			"target branch, so `gerrit push` from it uploads a new patch set. If the branch\n" +
 			"already exists and still holds the patch set, it just switches to it; if you\n" +
-			"have committed there since, it stops unless --force resets the branch.",
-		Example: "  gerrit checkout 12345\n" +
+			"have committed there since, it stops unless --force resets the branch.\n\n" +
+			"Without a change, it takes the one HEAD belongs to (the Change-Id in its commit\n" +
+			"message) and fetches its latest patch set, unless HEAD already is that.",
+		Example: "  gerrit checkout\n" +
+			"  gerrit checkout 12345\n" +
 			"  gerrit checkout 12345 --patch-set 2\n" +
 			"  gerrit checkout 12345 --force --dry-run",
-		Args:              cobra.ExactArgs(1),
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {
 				return err
 			}
-			ch, err := gerrit.ResolveChangeWithPatchSets(cmd.Context(), c, args[0])
+			ch, head, err := st.changeFromArgs(cmd, c, args, gerrit.ResolveChangeWithPatchSets)
 			if err != nil {
+				return err
+			}
+			if latest := ch.CurrentPatchSet; patchSet == 0 && latest != nil &&
+				head.Commit != "" && head.Commit == latest.Revision {
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Already on patch set %d of change %d, the latest.\n",
+					latest.Number, ch.Number)
 				return err
 			}
 			git := st.deps.Git
@@ -120,7 +129,7 @@ func newCheckoutCmd(st *state) *cobra.Command {
 					continue
 				}
 				if err := git.Run(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), gitArgs...); err != nil {
-					return fmt.Errorf("check out change %s: %w", args[0], err)
+					return fmt.Errorf("check out change %d: %w", ch.Number, err)
 				}
 			}
 			return nil
@@ -137,22 +146,23 @@ func newCheckoutCmd(st *state) *cobra.Command {
 func newOpenCmd(st *state) *cobra.Command {
 	var printOnly bool
 	cmd := &cobra.Command{
-		Use:               "open <number|Change-Id>",
+		Use:               "open [<number|Change-Id>]",
 		Short:             "Open a change in the web browser",
-		Example:           "  gerrit open 12345\n  gerrit open 12345 --print",
-		Args:              cobra.ExactArgs(1),
+		Long:              "Opens the change in the web browser; without one, the change HEAD belongs to.",
+		Example:           "  gerrit open\n  gerrit open 12345\n  gerrit open 12345 --print",
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {
 				return err
 			}
-			ch, err := gerrit.ResolveChange(cmd.Context(), c, args[0])
+			ch, _, err := st.changeFromArgs(cmd, c, args, gerrit.ResolveChange)
 			if err != nil {
 				return err
 			}
 			if ch.URL == "" {
-				return fmt.Errorf("change %s: the server has no web address (canonicalWebUrl isn't set)", args[0])
+				return fmt.Errorf("change %d: the server has no web address (canonicalWebUrl isn't set)", ch.Number)
 			}
 			if printOnly {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), ch.URL)
