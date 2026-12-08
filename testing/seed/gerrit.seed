@@ -44,3 +44,11 @@ POST changes/1/revisions/current/review  {"labels":{"Code-Review":1},"message":"
 POST changes/1/revisions/current/review  {"message":"Could the bar show a percentage too?"}
 POST changes/1/revisions/current/review  {"message":"Done in the next patch set."}
 POST changes/  {"project":"sandbox","branch":"main","subject":"Check me out"}
+
+# A relation chain in tools/cli: 9 is built on 8 and 10 on 9. Then 8 gets a second patch set,
+# so 9 is built on a patch set that's no longer current and needs a rebase.
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Parse the flags"}
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Validate the flags","base_change":"8"}
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Print the usage","base_change":"9"}
+PUT  changes/8/edit/flags.go  {"binary_content":"data:text/plain;base64,cGFja2FnZSBmbGFncwoKLy8gUGFyc2UgcmVhZHMgdGhlIGNvbW1hbmQgbGluZS4KZnVuYyBQYXJzZSgpIHt9Cg=="}
+POST changes/8/edit:publish  {"notify":"NONE"}

@@ -1,0 +1,33 @@
+{
+  "change": 10,
+  "chain": [
+    {
+      "number": 10,
+      "patchSet": 1,
+      "status": "open",
+      "subject": "Print the usage",
+      "dependsOn": 9,
+      "outdated": false
+    },
+    {
+      "number": 9,
+      "patchSet": 1,
+      "status": "open",
+      "subject": "Validate the flags",
+      "dependsOn": 8,
+      "outdated": true,
+      "reason": "built on patch set 1 of change 8, which is now at 2"
+    },
+    {
+      "number": 8,
+      "patchSet": 2,
+      "status": "open",
+      "subject": "Parse the flags",
+      "outdated": false
+    }
+  ],
+  "rebase": [
+    9,
+    10
+  ]
+}

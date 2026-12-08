@@ -103,6 +103,7 @@ gerrit change list --owner self              # your open changes
 gerrit change list --reviewer self -A        # changes you review, in every project
 gerrit change list --status merged -n 10     # recently merged
 gerrit change view 12345                     # status, votes, files, latest comments
+gerrit change chain                          # the stack you're on, and which changes need a rebase
 gerrit group list --member alice             # groups alice belongs to
 gerrit group members "Release Team"
 
@@ -127,8 +128,8 @@ project's changes, for the branch your current branch tracks; pass `--project`, 
 `--all-branches` or `--all-projects` (`-A`) to change that. `push` uses the same branch by
 default, and a branch made by `checkout` tracks the change's branch, so pushing from it
 uploads a new patch set. `checkout` won't reset a branch you have committed to unless you
-pass `--force`. Without a change number, `checkout`, `change view`, `change conflicts`,
-`change rebase` and `open` use the change HEAD belongs to, found by the `Change-Id` line in its
+pass `--force`. Without a change number, `checkout`, `change view`, `change chain`,
+`change conflicts`, `change rebase` and `open` use the change HEAD belongs to, found by the `Change-Id` line in its
 commit message; `checkout` then fetches its latest patch set, or says you already have it. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
@@ -140,6 +141,12 @@ later), leaving your working tree and branches alone. On a conflict it lists the
 steps to rebase locally, and exits 1; it exits 0 when the change merges cleanly and 2 when it
 couldn't check. `change rebase` is the web UI's Rebase button: it only works without
 conflicts, and otherwise points you to `change conflicts`.
+
+`change chain` shows the stack of changes built on each other that a change belongs to, newest
+first, like the web UI's "Relation chain". A change built on a patch set its parent has since
+replaced ("Not current" in the web UI) is marked as needing a rebase, and the `change rebase`
+commands that bring the stack up to date are listed in order; it then exits 1. `change view`
+shows the change a change depends on, and those that need it.
 
 Every read command takes `--json` for scripting, e.g.
 `gerrit project list --json | jq -r '.[].name'`.

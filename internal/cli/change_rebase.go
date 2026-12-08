@@ -222,6 +222,10 @@ func upToDate(err error) bool {
 // rebaseFailed explains Gerrit's refusal to rebase. Its message on a conflict is long and
 // adds little to what gerrit change conflicts shows.
 func rebaseFailed(ch gerrit.Change, err error) error {
+	if strings.Contains(err.Error(), "abandoned parent") {
+		return fmt.Errorf("rebase change %d: Gerrit won't rebase a change built on an abandoned one: "+
+			"run `gerrit change chain %d` for what to do", ch.Number, ch.Number)
+	}
 	if strings.Contains(err.Error(), "conflict during merge") {
 		return fmt.Errorf("change %d can't be rebased on the server because it would conflict: rebase it "+
 			"locally instead (`gerrit change conflicts %d` shows the files and the steps)", ch.Number, ch.Number)

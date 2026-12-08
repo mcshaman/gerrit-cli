@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--"}
+var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--"}
 
 func TestChangeList(t *testing.T) {
 	e := newEnv(t)
