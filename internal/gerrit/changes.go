@@ -194,6 +194,43 @@ func GetChange(ctx context.Context, c Client, id string) (Change, error) {
 	return findChange(ctx, c, id, detailOptions)
 }
 
+// AmbiguousError is returned when a Change-Id names several changes: one change can be
+// cherry-picked to other branches, or even projects, keeping its Change-Id.
+type AmbiguousError struct {
+	ID      string
+	Changes []Change // queried with the options asked for
+}
+
+func (e *AmbiguousError) Error() string {
+	numbers := make([]string, len(e.Changes))
+	for i, ch := range e.Changes {
+		numbers[i] = fmt.Sprintf("%d (%s, %s)", ch.Number, ch.Project, ch.Branch)
+	}
+	return fmt.Sprintf("change %s matches %d changes: %s; use a change number",
+		e.ID, len(e.Changes), strings.Join(numbers, ", "))
+}
+
+// Narrow keeps the changes in project, then, if that leaves several, those on branch.
+// An empty project or branch doesn't narrow.
+func Narrow(changes []Change, project, branch string) []Change {
+	keep := func(in []Change, ok func(Change) bool) []Change {
+		var out []Change
+		for _, ch := range in {
+			if ok(ch) {
+				out = append(out, ch)
+			}
+		}
+		return out
+	}
+	if project != "" {
+		changes = keep(changes, func(ch Change) bool { return ch.Project == project })
+	}
+	if branch != "" && len(changes) > 1 {
+		changes = keep(changes, func(ch Change) bool { return ch.Branch == branch })
+	}
+	return changes
+}
+
 // findChange returns the one change id names, queried with options.
 func findChange(ctx context.Context, c Client, id string, options []string) (Change, error) {
 	if id == "" || strings.ContainsAny(id, " \t\"") {
@@ -209,12 +246,7 @@ func findChange(ctx context.Context, c Client, id string, options []string) (Cha
 	case 1:
 		return changes[0], nil
 	default:
-		numbers := make([]string, len(changes))
-		for i, ch := range changes {
-			numbers[i] = strconv.Itoa(ch.Number)
-		}
-		return Change{}, fmt.Errorf("change %s matches %d changes (%s); use a change number",
-			id, len(changes), strings.Join(numbers, ", "))
+		return Change{}, &AmbiguousError{ID: id, Changes: changes}
 	}
 }
 

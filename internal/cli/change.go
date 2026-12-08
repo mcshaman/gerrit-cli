@@ -130,19 +130,22 @@ func (st *state) defaultToRepo(cmd *cobra.Command, f *gerrit.ChangeFilter, allPr
 func newChangeViewCmd(st *state) *cobra.Command {
 	var allComments, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "view <number|Change-Id>",
+		Use:   "view [<number|Change-Id>]",
 		Short: "Show a change: status, votes, reviewers, files and comments",
-		Example: "  gerrit change view 12345\n" +
+		Long: "Shows a change's status, votes, reviewers, files and comments; without a change,\n" +
+			"the one HEAD belongs to (the Change-Id in its commit message).",
+		Example: "  gerrit change view\n" +
+			"  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
 			"  gerrit change view 12345 --json | jq -r '.currentPatchSet.revision'",
-		Args:              cobra.ExactArgs(1),
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {
 				return err
 			}
-			ch, err := gerrit.GetChange(cmd.Context(), c, args[0])
+			ch, _, err := st.changeFromArgs(cmd, c, args, gerrit.GetChange)
 			if err != nil {
 				return err
 			}

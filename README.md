@@ -111,6 +111,7 @@ gerrit change submit 12345
 gerrit push                                    # upload HEAD for review on the branch you track
 gerrit push --topic login-fix -r alice --wip   # with Gerrit's push options
 gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
+gerrit checkout                                # the latest patch set of the change you're on
 gerrit open 12345                              # open the change in the browser (--print: just the address)
 ```
 
@@ -119,7 +120,9 @@ project's changes, for the branch your current branch tracks; pass `--project`, 
 `--all-branches` or `--all-projects` (`-A`) to change that. `push` uses the same branch by
 default, and a branch made by `checkout` tracks the change's branch, so pushing from it
 uploads a new patch set. `checkout` won't reset a branch you have committed to unless you
-pass `--force`. Extra
+pass `--force`. Without a change number, `checkout`, `change view` and `open` use the change
+HEAD belongs to, found by the `Change-Id` line in its commit message; `checkout` then fetches
+its latest patch set, or says you already have it. Extra
 arguments to `change list` are passed to Gerrit as search operators, e.g.
 `gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
 

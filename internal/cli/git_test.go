@@ -224,3 +224,111 @@ func TestChangeListRepoBranch(t *testing.T) {
 		})
 	}
 }
+
+// Change 1's Change-Id in the recorded fixtures.
+const changeID1 = "I0000000000000000000000000000000000000005"
+
+// onChange1 is a demo clone with HEAD at a patch set of change 1.
+func onChange1(t *testing.T, commit string) *env {
+	t.Helper()
+	e := demoClone(t)
+	e.git.HEAD = gitrepo.Head{Commit: commit, ChangeID: changeID1}
+	e.fake.Reply(fixture(t, "change_patch_sets.json"), append(slices.Clone(patchSetArgs[:len(patchSetArgs)-1]), "change:"+changeID1)...)
+	return e
+}
+
+func TestCheckoutCurrentChange(t *testing.T) {
+	// HEAD is patch set 1; patch set 2 is the latest.
+	e := onChange1(t, patchSet1)
+	res := e.mustRun(t, "", "checkout", "--host", "review.example.com")
+	want := []string{"fetch", "--", "origin", "refs/changes/01/1/2"}
+	if got := e.git.Calls(); len(got) != 4 || !slices.Equal(got[0], want) {
+		t.Fatalf("git calls = %q, want patch set 2 fetched first", got)
+	}
+	if !strings.Contains(res.stderr, "Change 1 (HEAD's Change-Id)") {
+		t.Fatalf("stderr = %q, want it to name the change it found", res.stderr)
+	}
+
+	// Already on the latest patch set: nothing to do.
+	e = onChange1(t, patchSet2)
+	res = e.mustRun(t, "", "checkout", "--host", "review.example.com")
+	if res.stdout != "Already on patch set 2 of change 1, the latest.\n" || len(e.git.Calls()) != 0 {
+		t.Fatalf("checkout on the latest = %q, git calls %q; want only a note", res.stdout, e.git.Calls())
+	}
+	// Unless another patch set is asked for.
+	e.mustRun(t, "", "checkout", "-s", "1", "--host", "review.example.com")
+	if len(e.git.Calls()) == 0 {
+		t.Fatal("checkout -s 1 on the latest ran no git commands")
+	}
+}
+
+func TestCurrentChangeErrors(t *testing.T) {
+	notFound := `{"type":"stats","rowCount":0}` + "\n"
+	tests := []struct {
+		name   string
+		remote string
+		head   gitrepo.Head
+		reply  string
+		want   string
+	}{
+		{"not in a clone", "", gitrepo.Head{}, "", "run it inside a clone of a project on review.example.com"},
+		{"no commit", "ssh://review.example.com:29418/demo", gitrepo.Head{}, "", "no commit to take it from"},
+		{"no Change-Id", "ssh://review.example.com:29418/demo", gitrepo.Head{Commit: patchSet1}, "", "has no Change-Id line"},
+		{"not uploaded", "ssh://review.example.com:29418/demo", gitrepo.Head{Commit: "abc", ChangeID: changeID1}, notFound, "upload it with `gerrit push`"},
+		{
+			"another project's change", "ssh://review.example.com:29418/tools/cli", gitrepo.Head{Commit: "abc", ChangeID: changeID1},
+			"change_patch_sets.json", "is change 1 in project demo, not tools/cli",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.remote = tt.remote
+			e.git.HEAD = tt.head
+			reply := tt.reply
+			if strings.HasSuffix(reply, ".json") {
+				reply = fixture(t, reply)
+			}
+			if reply != "" {
+				e.fake.Reply(reply, append(slices.Clone(patchSetArgs[:len(patchSetArgs)-1]), "change:"+changeID1)...)
+			}
+			res := e.run(t, "checkout", "--host", "review.example.com")
+			if res.err == nil || !strings.Contains(res.err.Error(), tt.want) {
+				t.Fatalf("checkout error = %v, want it to mention %q", res.err, tt.want)
+			}
+			if len(e.git.Calls()) != 0 {
+				t.Fatalf("git calls = %q, want none", e.git.Calls())
+			}
+		})
+	}
+}
+
+func TestCurrentChangeOnSeveralBranches(t *testing.T) {
+	// The Change-Id was cherry-picked to stable: the branch this one tracks decides.
+	twoBranches := `{"project":"demo","branch":"main","id":"` + changeID1 + `","number":1,"subject":"On main","status":"NEW"}` + "\n" +
+		`{"project":"demo","branch":"stable","id":"` + changeID1 + `","number":7,"subject":"On stable","status":"NEW"}` + "\n"
+	e := demoClone(t)
+	e.git.HEAD = gitrepo.Head{Commit: "abc", ChangeID: changeID1}
+	e.fake.Reply(twoBranches, append(slices.Clone(detailArgs), "change:"+changeID1)...)
+	res := e.mustRun(t, "", "change", "view", "--host", "review.example.com")
+	if !strings.HasPrefix(res.stdout, "1: On main") {
+		t.Fatalf("change view = %q, want change 1, the one on main", res.stdout)
+	}
+
+	// Tracking neither branch, there's no telling which.
+	e.git.Tracking = &gitrepo.Upstream{Remote: "origin", Branch: "release"}
+	if res := e.run(t, "change", "view", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "1 (demo, main), 7 (demo, stable)") {
+		t.Fatalf("change view error = %v, want both changes listed", res.err)
+	}
+}
+
+func TestOpenCurrentChange(t *testing.T) {
+	e := demoClone(t)
+	e.git.HEAD = gitrepo.Head{Commit: "abc", ChangeID: changeID1}
+	e.fake.Reply(fixture(t, "change_current.json"), "query", "--format=JSON", "--current-patch-set", "--", "change:"+changeID1)
+	e.mustRun(t, "", "open", "--host", "review.example.com")
+	if want := []string{"https://review.example.com/c/demo/+/1"}; !slices.Equal(e.opened, want) {
+		t.Fatalf("opened %q, want %q", e.opened, want)
+	}
+}
