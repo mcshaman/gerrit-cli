@@ -46,7 +46,7 @@ func TestQueryChangesErrors(t *testing.T) {
 }
 
 func detailArgs(id string) []string {
-	return []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--", "change:" + id}
+	return []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--", "change:" + id}
 }
 
 func TestGetChange(t *testing.T) {

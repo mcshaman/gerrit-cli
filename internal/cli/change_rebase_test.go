@@ -155,6 +155,13 @@ func TestChangeRebaseRefused(t *testing.T) {
 		t.Fatalf("rebase with a conflict: error = %v, want a pointer to gerrit change conflicts", res.err)
 	}
 
+	e.fake.Fail(errors.New("gerrit review on review.example.com: error: fatal: Cannot rebase a change with an "+
+		"abandoned parent: I1234"), rebaseArgs...)
+	if res := e.run(t, "change", "rebase", "1", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "`gerrit change chain 1`") {
+		t.Fatalf("rebase with an abandoned parent: error = %v, want a pointer to gerrit change chain", res.err)
+	}
+
 	e.fake.Fail(errors.New("gerrit review on review.example.com: error: not permitted"), rebaseArgs...)
 	if res := e.run(t, "change", "rebase", "1", "--host", "review.example.com"); res.err == nil ||
 		!strings.Contains(res.err.Error(), "not permitted") {

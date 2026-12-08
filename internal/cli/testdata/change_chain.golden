@@ -1,0 +1,4 @@
+   CHANGE  PS  STATUS  SUBJECT             NOTE
+→  10      1   open    Print the usage
+   9       1   open    Validate the flags  needs a rebase: built on patch set 1 of change 8, which is now at 2
+   8       2   open    Parse the flags
