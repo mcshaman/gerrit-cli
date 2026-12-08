@@ -116,8 +116,33 @@ func TestPush(t *testing.T) {
 func TestPushWithoutUpstream(t *testing.T) {
 	dir := cloneSandbox(t)
 	runGit(t, dir, "switch", "--quiet", "--create", "local-only", "--no-track")
+
+	// With nothing tracked, push takes origin's default branch, which clone set.
+	var stdout, stderr bytes.Buffer
+	if code := cli.Execute(t.Context(), []string{"push", "--dry-run"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("push --dry-run without upstream: exit %d: %s", code, stderr.String())
+	}
+	if !strings.HasSuffix(stdout.String(), "HEAD:refs/for/main\n") || !strings.Contains(stderr.String(), "Pushing to main (") {
+		t.Fatalf("push --dry-run without upstream: %q, %q; want main, and why", stdout.String(), stderr.String())
+	}
+
+	// Without that either, it can't tell.
+	runGit(t, dir, "remote", "set-head", "origin", "--delete")
 	if msg := gerritFails(t, "push"); !strings.Contains(msg, "pass --branch") {
-		t.Fatalf("push without upstream: %q, want a hint to pass --branch", msg)
+		t.Fatalf("push without upstream or default branch: %q, want a hint to pass --branch", msg)
+	}
+}
+
+func TestPushTakesTheChangesBranch(t *testing.T) {
+	dir := cloneSandbox(t)
+	number := sandboxChange(t, "Check me out")
+	// A detached HEAD on the change, amended: push goes to the change's branch.
+	gerritStderr(t, "checkout", number)
+	runGit(t, dir, "switch", "--quiet", "--detach")
+	runGit(t, dir, "remote", "set-head", "origin", "--delete")
+	_, out, stderr := gerritExit(t, "push", "--dry-run")
+	if !strings.HasSuffix(out, "HEAD:refs/for/main\n") || !strings.Contains(stderr, "HEAD is a patch set of change "+number) {
+		t.Fatalf("push --dry-run on change %s: %q, %q; want its branch, main", number, out, stderr)
 	}
 }
 
