@@ -108,7 +108,7 @@ gerrit group list --member alice             # groups alice belongs to
 gerrit group members "Release Team"
 
 gerrit review 12345 -l Code-Review=+2 -m "Nice work"   # vote and comment on the current patch set
-gerrit reviewer add 12345 alice "Release Team"         # add people or groups as reviewers
+gerrit change reviewer add 12345 alice "Release Team"  # add people or groups as reviewers
 gerrit change topic 12345 progress-bar                 # or --clear to remove the topic
 gerrit change abandon 12345 -m "Superseded by 12399"
 gerrit change restore 12345
@@ -122,6 +122,11 @@ gerrit checkout                                # the latest patch set of the cha
 gerrit change conflicts                        # does the change you're on still merge into its branch?
 gerrit open 12345                              # open the change in the browser (--print: just the address)
 ```
+
+Everything you do to a change is under `gerrit change` (see `gerrit change --help`). The ones
+used most, `push`, `checkout`, `review` and `open`, also work without `change`: `gerrit push`
+is `gerrit change push`, and so on. `gerrit reviewer` moved to `gerrit change reviewer`; the
+old name still works for now, with a note, and will be removed.
 
 Inside a git repository cloned from the configured server, `change list` shows only that
 project's changes, for the branch your current branch tracks; pass `--project`, `--branch`,

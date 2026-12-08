@@ -1,8 +1,10 @@
 ## gerrit checkout
 
-Fetch a change and switch to it in a local branch
+Fetch a change and switch to it in a local branch (gerrit change checkout)
 
 ### Synopsis
+
+Shortcut for `gerrit change checkout`.
 
 Fetches the change's current patch set (or --patch-set) into a branch named
 change/<number>/<patch set> and switches to it. The branch tracks the change's

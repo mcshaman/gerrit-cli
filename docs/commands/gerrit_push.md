@@ -1,8 +1,10 @@
 ## gerrit push
 
-Push the current commit to Gerrit for review
+Push the current commit to Gerrit for review (gerrit change push)
 
 ### Synopsis
+
+Shortcut for `gerrit change push`.
 
 Pushes HEAD to refs/for/<branch> on the remote, creating or updating a change
 for each new commit. Gerrit's reply, with the change's address, is printed as git
