@@ -2,13 +2,19 @@
 
 Show a change: status, votes, reviewers, files and comments
 
+### Synopsis
+
+Shows a change's status, votes, reviewers, files and comments; without a change,
+the one HEAD belongs to (the Change-Id in its commit message).
+
 ```
-gerrit change view <number|Change-Id> [flags]
+gerrit change view [<number|Change-Id>] [flags]
 ```
 
 ### Examples
 
 ```
+  gerrit change view
   gerrit change view 12345
   gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments
   gerrit change view 12345 --json | jq -r '.currentPatchSet.revision'

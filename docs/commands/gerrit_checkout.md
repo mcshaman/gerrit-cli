@@ -10,13 +10,17 @@ target branch, so `gerrit push` from it uploads a new patch set. If the branch
 already exists and still holds the patch set, it just switches to it; if you
 have committed there since, it stops unless --force resets the branch.
 
+Without a change, it takes the one HEAD belongs to (the Change-Id in its commit
+message) and fetches its latest patch set, unless HEAD already is that.
+
 ```
-gerrit checkout <number|Change-Id> [flags]
+gerrit checkout [<number|Change-Id>] [flags]
 ```
 
 ### Examples
 
 ```
+  gerrit checkout
   gerrit checkout 12345
   gerrit checkout 12345 --patch-set 2
   gerrit checkout 12345 --force --dry-run
