@@ -25,6 +25,9 @@ That installs `gerrit` in `/usr/bin` with its man pages (`man gerrit`, `man gerr
 and shell completion for bash, zsh and fish; open a new shell to use it. To upgrade, install a
 newer `.deb` the same way.
 
+From v0.13.0 the package also installs `grr`, a short name for `gerrit`: `grr change list` is
+`gerrit change list`, with the same completion.
+
 On other Linux systems, take the binary and man pages from the `.tar.gz` archive instead and
 set up [shell completion](#shell-completion) yourself (the archive's `completions/` folder has
 the scripts):
@@ -32,10 +35,11 @@ the scripts):
 ```sh
 tar -xzf gerrit-cli_0.10.0_linux_amd64.tar.gz gerrit man
 install -m 755 gerrit ~/.local/bin/
+ln -s gerrit ~/.local/bin/grr   # the short name, if you want it
 install -m 644 -D -t ~/.local/share/man/man1 man/man1/*.1
 ```
 
-Or build it with Go 1.27 or later:
+Or build it with Go 1.27 or later (`ln -s gerrit ~/go/bin/grr` adds the short name):
 
 ```sh
 go install github.com/mcshaman/gerrit-cli/cmd/gerrit@latest
@@ -50,8 +54,9 @@ Only keep one: a copy in `~/.local/bin` or `~/go/bin` usually comes before `/usr
 sudo apt remove gerrit-cli
 ```
 
-For the archive, delete `~/.local/bin/gerrit`, `~/.local/share/man/man1/gerrit*.1` and the
-completion setup; for `go install`, `~/go/bin/gerrit`. Your settings and the completion cache
+For the archive, delete `~/.local/bin/gerrit` and `~/.local/bin/grr`,
+`~/.local/share/man/man1/gerrit*.1` and the completion setup; for `go install`,
+`~/go/bin/gerrit` and `~/go/bin/grr`. Your settings and the completion cache
 stay in your home folder either way; to start completely afresh, also run
 `rm -rf ~/.config/gerrit-cli ~/.cache/gerrit-cli`.
 
@@ -156,6 +161,11 @@ echo 'source <(gerrit completion zsh)' >> ~/.zshrc
 # fish
 gerrit completion fish > ~/.config/fish/completions/gerrit.fish
 ```
+
+The scripts complete `grr` too. zsh needs nothing more; bash and fish look completions up by
+the name you type, so if you use `grr` there, link the file under that name as well:
+`ln -s gerrit ~/.local/share/bash-completion/completions/grr` (bash) or
+`ln -s gerrit.fish ~/.config/fish/completions/grr.fish` (fish).
 
 With hundreds of projects, type the first few letters before pressing Tab: the shell then
 completes straight away instead of offering to list everything. Press Tab again to pick from
