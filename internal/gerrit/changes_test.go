@@ -2,6 +2,7 @@ package gerrit_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,8 +63,12 @@ func TestGetChange(t *testing.T) {
 	if _, err := gerrit.GetChange(t.Context(), fake, "999"); !errors.Is(err, gerrit.ErrNotFound) {
 		t.Fatalf("GetChange(999) error = %v, want ErrNotFound", err)
 	}
-	if _, err := gerrit.GetChange(t.Context(), fake, "I1111"); err == nil || !strings.Contains(err.Error(), "101, 102") {
-		t.Fatalf("GetChange(ambiguous) error = %v, want one listing 101, 102", err)
+	// A Change-Id on several changes: the error carries them, and says where each is.
+	_, err = gerrit.GetChange(t.Context(), fake, "I1111")
+	var ambiguous *gerrit.AmbiguousError
+	if !errors.As(err, &ambiguous) || len(ambiguous.Changes) != 2 ||
+		!strings.Contains(err.Error(), "101 (demo, main), 102 (demo, stable); use a change number") {
+		t.Fatalf("GetChange(ambiguous) error = %v, want an AmbiguousError listing both", err)
 	}
 	if _, err := gerrit.GetChange(t.Context(), fake, "1 OR 2"); err == nil {
 		t.Fatal("GetChange(with spaces) error = nil")
@@ -153,5 +158,37 @@ func TestQueryChangesCountsSizeFromFiles(t *testing.T) {
 	// Without --files, Gerrit's totals are all there is.
 	if ps := got[0].PatchSets[0]; ps.SizeInsertions != 4 || ps.SizeDeletions != 1 {
 		t.Fatalf("patch set 1 = +%d -%d, want Gerrit's +4 -1", ps.SizeInsertions, ps.SizeDeletions)
+	}
+}
+
+func TestNarrow(t *testing.T) {
+	changes := []gerrit.Change{
+		{Number: 1, Project: "demo", Branch: "main"},
+		{Number: 2, Project: "demo", Branch: "stable"},
+		{Number: 3, Project: "tools/cli", Branch: "main"},
+	}
+	numbers := func(cs []gerrit.Change) []int {
+		var out []int
+		for _, ch := range cs {
+			out = append(out, ch.Number)
+		}
+		return out
+	}
+	tests := []struct {
+		project, branch string
+		want            []int
+	}{
+		{"tools/cli", "", []int{3}},
+		{"tools/cli", "stable", []int{3}}, // one left: the branch doesn't matter
+		{"demo", "", []int{1, 2}},
+		{"demo", "stable", []int{2}},
+		{"demo", "release", nil},
+		{"", "main", []int{1, 3}},
+		{"", "", []int{1, 2, 3}},
+	}
+	for _, tt := range tests {
+		if got := numbers(gerrit.Narrow(changes, tt.project, tt.branch)); !slices.Equal(got, tt.want) {
+			t.Errorf("Narrow(%q, %q) = %v, want %v", tt.project, tt.branch, got, tt.want)
+		}
 	}
 }

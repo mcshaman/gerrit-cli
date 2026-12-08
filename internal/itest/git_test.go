@@ -164,6 +164,22 @@ func TestCheckoutAndPushNewPatchSet(t *testing.T) {
 	if got := runGit(t, dir, "rev-parse", "HEAD"); got != revision {
 		t.Fatalf("HEAD after checking out patch set 1 = %s, want %s", got, revision)
 	}
+
+	// Without a change, the commands use the one HEAD belongs to, by its Change-Id.
+	if out := gerrit(t, "change", "view"); !strings.HasPrefix(out, number+": Check me out") {
+		t.Fatalf("change view without a change = %q, want change %s", out, number)
+	}
+	if out := gerrit(t, "open", "--print"); !strings.Contains(out, "/c/sandbox/+/"+number) {
+		t.Fatalf("open --print without a change = %q, want change %s's address", out, number)
+	}
+	// From patch set 1, checkout fetches the latest, patch set 2; then there's nothing to do.
+	gerritStderr(t, "checkout")
+	if got := runGit(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); got != "change/"+number+"/2" {
+		t.Fatalf("branch after checkout without a change = %q, want change/%s/2", got, number)
+	}
+	if out := gerrit(t, "checkout"); out != "Already on patch set 2 of change "+number+", the latest.\n" {
+		t.Fatalf("checkout on the latest patch set = %q", out)
+	}
 }
 
 func TestCheckoutOtherProject(t *testing.T) {

@@ -98,3 +98,30 @@ func TestLocalCommandLine(t *testing.T) {
 		t.Fatalf("CommandLine() = %s, want %s", got, want)
 	}
 }
+
+func TestLocalHead(t *testing.T) {
+	repo := newRepo(t)
+	head, err := repo.Head(t.Context())
+	if err != nil || len(head.Commit) != 40 || head.ChangeID != "" {
+		t.Fatalf("Head() without a Change-Id = %+v, %v", head, err)
+	}
+
+	// Gerrit uses the last Change-Id when a message has more than one.
+	var discard bytes.Buffer
+	msg := "Add a progress bar\n\nChange-Id: I1111111111111111111111111111111111111111\n" +
+		"Change-Id: I2222222222222222222222222222222222222222\n"
+	err = repo.Run(t.Context(), &discard, &discard,
+		"-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+		"commit", "--quiet", "--allow-empty", "-m", msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err = repo.Head(t.Context())
+	if err != nil || head.ChangeID != "I2222222222222222222222222222222222222222" {
+		t.Fatalf("Head() = %+v, %v; want the last Change-Id", head, err)
+	}
+
+	if _, err := (gitrepo.Local{Dir: t.TempDir()}).Head(t.Context()); err == nil {
+		t.Fatal("Head() outside a repository: error = nil")
+	}
+}
