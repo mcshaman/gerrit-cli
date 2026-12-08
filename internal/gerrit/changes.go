@@ -118,6 +118,31 @@ type Change struct {
 	PatchSets       []PatchSet `json:"patchSets,omitempty"`
 	Comments        []Comment  `json:"comments,omitempty"`
 	AllReviewers    []Account  `json:"allReviewers,omitempty"`
+	// DependsOn is the change the current patch set is built on (several for a merge
+	// commit); NeededBy are the changes built on the current patch set.
+	DependsOn []Dependency `json:"dependsOn,omitempty"`
+	NeededBy  []Dependency `json:"neededBy,omitempty"`
+}
+
+// Dependency is a patch set a change is built on, or that is built on it.
+type Dependency struct {
+	ID       string `json:"id"`
+	Number   int    `json:"number"`
+	Revision string `json:"revision"`
+	Ref      string `json:"ref"`
+	// IsCurrentPatchSet is false when a change is built on a patch set its parent has
+	// since replaced: the web UI's "Not current". Only set in DependsOn.
+	IsCurrentPatchSet bool `json:"isCurrentPatchSet,omitempty"`
+}
+
+// PatchSet is the dependency's patch set number, from its ref; 0 when the ref doesn't say.
+func (d Dependency) PatchSet() int {
+	i := strings.LastIndex(d.Ref, "/")
+	n, err := strconv.Atoi(d.Ref[i+1:])
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // QueryChanges runs a change query. terms are Gerrit search operators such as
@@ -132,7 +157,9 @@ func QueryChanges(ctx context.Context, c Client, terms []string, details bool) (
 }
 
 // detailOptions are the query options that fill in a change's details.
-var detailOptions = []string{"--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message"}
+var detailOptions = []string{
+	"--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies",
+}
 
 func queryChanges(ctx context.Context, c Client, terms, options []string) ([]Change, error) {
 	if len(terms) == 0 {
