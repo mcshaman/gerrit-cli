@@ -57,6 +57,7 @@ gerrit-cli/
 │   │   ├── version.go           # gerrit version
 │   │   └── write.go             # What write commands share: --dry-run, --yes and the confirmation prompt
 │   ├── completion/
+│   │   ├── alias.go             # Makes the completion scripts cover grr, gerrit's short name
 │   │   └── completion.go        # What each kind of completion fetches; cache freshness rules
 │   ├── config/
 │   │   └── config.go            # Config file location, loading and saving
