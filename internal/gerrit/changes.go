@@ -331,3 +331,22 @@ func (f ChangeFilter) Terms() ([]string, error) {
 	}
 	return terms, nil
 }
+
+// FindByChangeIDs returns the changes in project with any of the Change-Ids, in one query.
+func FindByChangeIDs(ctx context.Context, c Client, project string, ids []string) ([]Change, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	alternatives := make([]string, len(ids))
+	for i, id := range ids {
+		if id == "" || strings.ContainsAny(id, " \t\"()") {
+			return nil, fmt.Errorf("%q is not a Change-Id", id)
+		}
+		alternatives[i] = "change:" + id
+	}
+	terms := []string{"(" + strings.Join(alternatives, " OR ") + ")"}
+	if project != "" {
+		terms = append([]string{Term("project", project)}, terms...)
+	}
+	return queryChanges(ctx, c, terms, nil)
+}

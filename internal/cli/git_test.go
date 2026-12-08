@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -330,5 +331,90 @@ func TestOpenCurrentChange(t *testing.T) {
 	e.mustRun(t, "", "open", "--host", "review.example.com")
 	if want := []string{"https://review.example.com/c/demo/+/1"}; !slices.Equal(e.opened, want) {
 		t.Fatalf("opened %q, want %q", e.opened, want)
+	}
+}
+
+func TestPushPicksBranch(t *testing.T) {
+	const (
+		head   = "I1111111111111111111111111111111111111111"
+		parent = "I2222222222222222222222222222222222222222"
+	)
+	query := []string{"query", "--format=JSON", "--", "project:demo", "(change:" + head + " OR change:" + parent + ")"}
+	change := func(number int, id, branch string) string {
+		return fmt.Sprintf(`{"project":"demo","branch":%q,"id":%q,"number":%d,"status":"NEW","open":true}`+"\n",
+			branch, id, number)
+	}
+	tests := []struct {
+		name    string
+		host    bool   // a Gerrit server is configured
+		reply   string // Gerrit's answer to the query; "" fails it
+		dflt    string // origin's default branch
+		branch  string // pushed to
+		message string // on stderr
+	}{
+		{
+			name: "HEAD's change", host: true, reply: change(7, head, "stable") + change(3, parent, "main"),
+			branch: "stable", message: "Pushing to stable (HEAD is a patch set of change 7); pass --branch to choose another.\n",
+		},
+		{
+			name: "the change HEAD is built on", host: true, reply: change(3, parent, "stable"), dflt: "main",
+			branch: "stable", message: "Pushing to stable (HEAD is built on change 3)",
+		},
+		{
+			name: "no change: the default branch", host: true, reply: `{"type":"stats","rowCount":0}` + "\n", dflt: "master",
+			branch: "master", message: "Pushing to master (origin's default branch)",
+		},
+		{name: "no server to ask", dflt: "master", branch: "master", message: "(origin's default branch)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := demoClone(t)
+			e.git.Tracking = nil
+			e.git.HEAD = gitrepo.Head{Commit: "c3", ChangeID: head}
+			e.git.Parents = []gitrepo.Head{{Commit: "c2"}, {Commit: "c1", ChangeID: parent}}
+			if tt.dflt != "" {
+				e.git.DefaultBranches["origin"] = tt.dflt
+			}
+			e.fake.Reply(tt.reply, query...)
+			args := []string{"push"}
+			if tt.host {
+				args = append(args, "--host", "review.example.com")
+			}
+			res := e.mustRun(t, "", args...)
+			want := []string{"push", "--", "origin", "HEAD:refs/for/" + tt.branch}
+			if got := e.git.Calls(); len(got) != 1 || !slices.Equal(got[0], want) {
+				t.Fatalf("git calls = %q, want %q", got, want)
+			}
+			if !strings.Contains(res.stderr, tt.message) {
+				t.Fatalf("stderr = %q, want %q", res.stderr, tt.message)
+			}
+		})
+	}
+
+	// The tracked branch needs no explaining.
+	e := demoClone(t)
+	if res := e.mustRun(t, "", "push", "--host", "review.example.com"); res.stderr != "" {
+		t.Fatalf("push to the tracked branch: stderr %q, want nothing", res.stderr)
+	}
+
+	// The same Change-Id on two branches: no guessing.
+	e = demoClone(t)
+	e.git.Tracking = nil
+	e.git.HEAD = gitrepo.Head{Commit: "c3", ChangeID: head}
+	e.git.Parents = []gitrepo.Head{{Commit: "c1", ChangeID: parent}}
+	e.fake.Reply(change(7, head, "main")+change(8, head, "stable"), query...)
+	if res := e.run(t, "push", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "is on branches main, stable: pass --branch") {
+		t.Fatalf("push with a Change-Id on two branches: error = %v", res.err)
+	}
+
+	// Gerrit can't be asked.
+	e.fake.Fail(errors.New("connection refused"), query...)
+	if res := e.run(t, "push", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "find the branch to push to (or pass --branch)") {
+		t.Fatalf("push with Gerrit down: error = %v", res.err)
+	}
+	if len(e.git.Calls()) != 0 {
+		t.Fatalf("git calls = %q, want none", e.git.Calls())
 	}
 }
