@@ -17,6 +17,8 @@ zsh (add to the end of ~/.zshrc, so it comes after compinit or oh-my-zsh):
 fish:
   gerrit completion fish > ~/.config/fish/completions/gerrit.fish
 
+The scripts also complete grr, gerrit's short name, when it's installed.
+
 Then open a new shell. Values come from a cache that `gerrit config init` starts
 filling and `gerrit cache refresh` fills by hand; anything missing is fetched the
 first time it's completed.

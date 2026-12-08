@@ -74,6 +74,16 @@ nfpms:
         dst: /usr/share/zsh/vendor-completions/_gerrit
       - src: build/completions/gerrit.fish
         dst: /usr/share/fish/vendor_completions.d/gerrit.fish
+      # grr, a short name for gerrit; bash and fish find completions by the name typed.
+      - src: /usr/bin/gerrit
+        dst: /usr/bin/grr
+        type: symlink
+      - src: /usr/share/bash-completion/completions/gerrit
+        dst: /usr/share/bash-completion/completions/grr
+        type: symlink
+      - src: /usr/share/fish/vendor_completions.d/gerrit.fish
+        dst: /usr/share/fish/vendor_completions.d/grr.fish
+        type: symlink
       - src: LICENSE
         dst: /usr/share/doc/gerrit-cli/copyright
 

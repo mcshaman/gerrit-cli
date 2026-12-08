@@ -159,7 +159,12 @@ func TestCompleteWithoutHost(t *testing.T) {
 
 func TestCompletionScripts(t *testing.T) {
 	e := newEnv(t)
-	for shell, want := range map[string]string{"bash": "__start_gerrit", "zsh": "#compdef gerrit", "fish": "complete -c gerrit"} {
+	// Each script completes grr, the short name, as well as gerrit.
+	for shell, want := range map[string]string{
+		"bash": "-F __start_gerrit gerrit grr\n",
+		"zsh":  "#compdef gerrit grr\n",
+		"fish": "complete -c grr --wraps gerrit\n",
+	} {
 		res := e.mustRun(t, "", "completion", shell)
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("completion %s output lacks %q", shell, want)
