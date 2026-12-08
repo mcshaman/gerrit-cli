@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,6 +23,12 @@ import (
 // current directory, as a user's checkout would be.
 func cloneSandbox(t *testing.T) string {
 	t.Helper()
+	return cloneProject(t, "sandbox")
+}
+
+// cloneProject clones project into a temporary directory and makes it the current directory.
+func cloneProject(t *testing.T, project string) string {
+	t.Helper()
 	settings, _, err := config.Load(os.Getenv("GERRIT_CONFIG"))
 	if err != nil {
 		t.Fatal(err)
@@ -29,8 +36,8 @@ func cloneSandbox(t *testing.T) string {
 	// git reaches Gerrit with the same ssh command the CLI uses.
 	t.Setenv("GIT_SSH_COMMAND", settings.SSHCommand)
 	server := &sshexec.Client{Host: settings.Host, Port: settings.Port, User: settings.User}
-	dir := filepath.Join(t.TempDir(), "sandbox")
-	runGit(t, "", "clone", "--quiet", server.RepoURL("sandbox"), dir)
+	dir := filepath.Join(t.TempDir(), filepath.Base(project))
+	runGit(t, "", "clone", "--quiet", server.RepoURL(project), dir)
 	for _, kv := range [][2]string{{"user.name", "Administrator"}, {"user.email", "admin@example.com"}, {"commit.gpgsign", "false"}} {
 		runGit(t, dir, "config", kv[0], kv[1])
 	}
@@ -303,5 +310,50 @@ func TestConflictsAndRebase(t *testing.T) {
 	gerritStderr(t, "push")
 	if code, out, _ := gerritExit(t, "change", "conflicts"); code != 0 || !strings.Contains(out, "patch set 2 merges cleanly") {
 		t.Fatalf("conflicts after the local rebase: exit %d, %q; want patch set 2 to merge cleanly", code, out)
+	}
+}
+
+func TestConflictsFastForwardOnly(t *testing.T) {
+	// A project of its own, so its submit type doesn't get in other tests' way.
+	settings, _, err := config.Load(os.Getenv("GERRIT_CONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &sshexec.Client{Host: settings.Host, Port: settings.Port, User: settings.User, Command: settings.SSHCommand}
+	_, err = server.Run(t.Context(), "create-project", "--submit-type", "FAST_FORWARD_ONLY", "--empty-commit",
+		"--branch", "main", "fast-forward")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := cloneProject(t, "fast-forward")
+
+	// Two changes on main's first commit; submitting one leaves the other behind.
+	commitFile(t, dir, "first.txt", "first\n", "First of two")
+	gerritStderr(t, "push")
+	runGit(t, dir, "reset", "--quiet", "--hard", "origin/main")
+	commitFile(t, dir, "second.txt", "second\n", "Second of two")
+	gerritStderr(t, "push")
+	ids := map[string]string{}
+	for _, ch := range decode[[]struct {
+		Number  int
+		Subject string
+	}](t, gerrit(t, "change", "list", "--json")) {
+		ids[ch.Subject] = strconv.Itoa(ch.Number)
+	}
+	first, second := ids["First of two"], ids["Second of two"]
+	if code, out, _ := gerritExit(t, "change", "conflicts", first); code != 0 {
+		t.Fatalf("conflicts of change %s on top of main: exit %d, %q", first, code, out)
+	}
+	gerrit(t, "review", first, "-l", "Code-Review=+2")
+	gerrit(t, "change", "submit", first, "--yes")
+
+	code, out, stderr := gerritExit(t, "change", "conflicts")
+	if code != 1 || !strings.Contains(out, "only takes fast-forwards, so it needs a rebase") ||
+		!strings.Contains(stderr, "gerrit change rebase "+second) {
+		t.Fatalf("conflicts of change %s behind main: exit %d, %q, %q; want a rebase", second, code, out, stderr)
+	}
+	gerrit(t, "change", "rebase", second)
+	if code, out, _ := gerritExit(t, "change", "conflicts", second); code != 0 {
+		t.Fatalf("conflicts after the rebase: exit %d, %q; want it clean", code, out)
 	}
 }

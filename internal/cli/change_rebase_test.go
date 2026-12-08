@@ -23,6 +23,9 @@ func conflictEnv(t *testing.T, files ...string) *env {
 	e.fake.Reply(fixture(t, "change_current.json"), resolveArgs...)
 	e.git.Revs["FETCH_HEAD"] = mainTip
 	e.git.Merges[gittest.MergeKey(mainTip, patchSet2)] = append([]string{}, files...)
+	// demo inherits from All-Projects, which keeps Gerrit's defaults.
+	e.git.Configs["origin"] = "[access]\n\tinheritFrom = All-Projects\n"
+	e.git.Configs["ssh://admin@review.example.com:29418/All-Projects"] = "[submit]\n\tmergeContent = true\n"
 	return e
 }
 
@@ -176,5 +179,52 @@ func TestChangeRebaseCurrentChange(t *testing.T) {
 	res := e.mustRun(t, "", "change", "rebase", "--dry-run", "--host", "review.example.com")
 	if !strings.Contains(res.stdout, "gerrit review --project demo --rebase 1,2") {
 		t.Fatalf("rebase --dry-run without a change = %q, want HEAD's change rebased", res.stdout)
+	}
+}
+
+func TestChangeConflictsFastForwardOnly(t *testing.T) {
+	// main only takes fast-forwards and has moved past the change's base; the files don't
+	// overlap, so a rebase on the server will do.
+	e := conflictEnv(t)
+	e.git.Configs["origin"] = "[submit]\n\taction = fast forward only\n"
+	res := e.run(t, "change", "conflicts", "1", "--host", "review.example.com")
+	if cli.ExitCode(res.err) != 1 {
+		t.Fatalf("exit code = %d (error %v), want 1", cli.ExitCode(res.err), res.err)
+	}
+	golden.Assert(t, "change_conflicts_fast_forward", []byte(res.stdout))
+	if !strings.HasSuffix(res.stderr, "  gerrit change rebase 1\n") || strings.Contains(res.stderr, "git rebase") {
+		t.Fatalf("stderr = %q, want the server rebase only", res.stderr)
+	}
+
+	// On top of main already: fine.
+	e.git.Ancestors[gittest.MergeKey(mainTip, patchSet2)] = true
+	if res := e.mustRun(t, "", "change", "conflicts", "1", "--host", "review.example.com"); !strings.Contains(res.stdout, "merges cleanly") {
+		t.Fatalf("conflicts on top of main = %q, want it clean", res.stdout)
+	}
+}
+
+func TestChangeConflictsWithoutContentMerge(t *testing.T) {
+	const base = "2222222222222222222222222222222222222222"
+	e := conflictEnv(t)
+	e.git.Configs["origin"] = "[submit]\n\tmergeContent = false\n"
+	e.git.MergeBases[gittest.MergeKey(mainTip, patchSet2)] = base
+	e.git.Diffs[gittest.MergeKey(base, mainTip)] = []string{"README.md", "go.mod"}
+	e.git.Diffs[gittest.MergeKey(base, patchSet2)] = []string{"README.md", "main.go"}
+	e.git.Diffs[gittest.MergeKey(mainTip, patchSet2)] = []string{"README.md", "go.mod", "main.go"}
+	res := e.run(t, "change", "conflicts", "1", "--host", "review.example.com")
+	if cli.ExitCode(res.err) != 1 || !strings.Contains(res.stdout, "in 1 file:\n  README.md\n") ||
+		!strings.Contains(res.stdout, "doesn't allow content merges") {
+		t.Fatalf("conflicts without content merges: exit %d, %q; want README.md", cli.ExitCode(res.err), res.stdout)
+	}
+}
+
+func TestChangeConflictsAssumedRules(t *testing.T) {
+	// All-Projects is for administrators only.
+	e := conflictEnv(t)
+	delete(e.git.Configs, "ssh://admin@review.example.com:29418/All-Projects")
+	res := e.mustRun(t, "", "change", "conflicts", "1", "--host", "review.example.com")
+	if !strings.Contains(res.stderr, "Assuming Gerrit's default submit action (merge if necessary) and content merges (allowed): "+
+		"read the submit settings of All-Projects") {
+		t.Fatalf("stderr = %q, want a note on the assumed settings", res.stderr)
 	}
 }

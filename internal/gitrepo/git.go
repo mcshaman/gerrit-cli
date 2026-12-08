@@ -39,6 +39,15 @@ type Git interface {
 	// MergeTree merges commit into base in memory, touching neither the working tree nor
 	// any branch, and returns the files that conflict: none when it merges cleanly.
 	MergeTree(ctx context.Context, base, commit string) ([]string, error)
+	// IsAncestor reports whether commit a is an ancestor of commit b, or b itself.
+	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	// MergeBase returns the best common ancestor of commits a and b.
+	MergeBase(ctx context.Context, a, b string) (string, error)
+	// ChangedFiles lists the files that differ between commits from and to.
+	ChangedFiles(ctx context.Context, from, to string) ([]string, error)
+	// ProjectConfig fetches Gerrit's project.config from refs/meta/config of the
+	// repository at source, a remote name or URL.
+	ProjectConfig(ctx context.Context, source string) (string, error)
 	// Run runs git with args, passing its output through, for commands the user watches
 	// (push, fetch, switch).
 	Run(ctx context.Context, stdout, stderr io.Writer, args ...string) error
@@ -173,6 +182,57 @@ func (l Local) MergeTree(ctx context.Context, base, commit string) ([]string, er
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return parseMergeTree(stdout.String(), stderr.String(), err)
+}
+
+// IsAncestor implements Git.
+func (l Local) IsAncestor(ctx context.Context, a, b string) (bool, error) {
+	cmd := l.command(ctx, []string{"merge-base", "--is-ancestor", "--end-of-options", a, b})
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return false, nil
+	case strings.TrimSpace(stderr.String()) != "":
+		return false, fmt.Errorf("git merge-base: %s: %w", strings.TrimSpace(stderr.String()), err)
+	default:
+		return false, fmt.Errorf("git merge-base: %w", err)
+	}
+}
+
+// MergeBase implements Git.
+func (l Local) MergeBase(ctx context.Context, a, b string) (string, error) {
+	out, err := l.output(ctx, "merge-base", "--end-of-options", a, b)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// ChangedFiles implements Git.
+func (l Local) ChangedFiles(ctx context.Context, from, to string) ([]string, error) {
+	out, err := l.output(ctx, "diff", "--name-only", "-z", "--no-renames", "--end-of-options", from, to, "--")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for f := range strings.SplitSeq(out, "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
+// ProjectConfig implements Git.
+func (l Local) ProjectConfig(ctx context.Context, source string) (string, error) {
+	if _, err := l.output(ctx, "fetch", "--quiet", "--no-tags", "--", source, "refs/meta/config"); err != nil {
+		return "", err
+	}
+	return l.output(ctx, "cat-file", "blob", "FETCH_HEAD:project.config")
 }
 
 // parseMergeTree reads merge-tree -z --name-only --no-messages: the merged tree, then the
