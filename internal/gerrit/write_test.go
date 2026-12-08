@@ -73,7 +73,7 @@ func TestReviewArgsErrors(t *testing.T) {
 		{"label without value", openChange, gerrit.Review{Labels: []string{"Code-Review"}}, "use Name=value"},
 		{"label with a word", openChange, gerrit.Review{Labels: []string{"Code-Review=yes"}}, "use Name=value"},
 		{"label like an option", openChange, gerrit.Review{Labels: []string{"--submit=1"}}, "use Name=value"},
-		{"unknown action", openChange, gerrit.Review{Action: "rebase"}, "unknown action"},
+		{"unknown action", openChange, gerrit.Review{Action: "merge"}, "unknown action"},
 		{"no patch set", gerrit.Change{Number: 12}, gerrit.Review{Message: "hi"}, "which patch set"},
 	}
 	for _, tt := range tests {

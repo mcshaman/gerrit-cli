@@ -28,7 +28,9 @@ Find, inspect and update changes
 
 * [gerrit](gerrit.md)	 - Work with Gerrit code review from the command line
 * [gerrit change abandon](gerrit_change_abandon.md)	 - Abandon a change
+* [gerrit change conflicts](gerrit_change_conflicts.md)	 - Check whether a change merges cleanly into its branch
 * [gerrit change list](gerrit_change_list.md)	 - List changes
+* [gerrit change rebase](gerrit_change_rebase.md)	 - Rebase a change onto the latest commit of its branch
 * [gerrit change restore](gerrit_change_restore.md)	 - Restore an abandoned change
 * [gerrit change submit](gerrit_change_submit.md)	 - Submit a change so it merges
 * [gerrit change topic](gerrit_change_topic.md)	 - Set or remove a change's topic

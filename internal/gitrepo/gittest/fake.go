@@ -21,13 +21,23 @@ type Fake struct {
 	Tracking *gitrepo.Upstream // what the current branch tracks; nil means no upstream
 	Branches map[string]string // local branch name to the commit it points at
 	HEAD     gitrepo.Head      // the commit checked out; an empty Commit means none
+	Revs     map[string]string // revision names such as FETCH_HEAD to the commit they name
+	// Merges are the files merging a commit into a base conflict in, keyed by
+	// MergeKey(base, commit); an empty list merges cleanly.
+	Merges   map[string][]string
 	failures map[string]error
 	calls    [][]string
 }
 
 // New returns a Fake that isn't in a repository.
 func New() *Fake {
-	return &Fake{Remotes: map[string]string{}, Branches: map[string]string{}, failures: map[string]error{}}
+	return &Fake{
+		Remotes:  map[string]string{},
+		Branches: map[string]string{},
+		Revs:     map[string]string{},
+		Merges:   map[string][]string{},
+		failures: map[string]error{},
+	}
 }
 
 // Fail makes Run(args) return err.
@@ -74,6 +84,33 @@ func (f *Fake) Head(context.Context) (gitrepo.Head, error) {
 		return gitrepo.Head{}, errors.New("gittest: no commit checked out")
 	}
 	return f.HEAD, nil
+}
+
+// Commit implements gitrepo.Git.
+func (f *Fake) Commit(_ context.Context, rev string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	commit, ok := f.Revs[rev]
+	if !ok {
+		return "", fmt.Errorf("gittest: no commit %q", rev)
+	}
+	return commit, nil
+}
+
+// MergeKey is the Merges key for merging commit into base.
+func MergeKey(base, commit string) string {
+	return base + " " + commit
+}
+
+// MergeTree implements gitrepo.Git.
+func (f *Fake) MergeTree(_ context.Context, base, commit string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	files, ok := f.Merges[MergeKey(base, commit)]
+	if !ok {
+		return nil, fmt.Errorf("gittest: no merge of %s into %s scripted", commit, base)
+	}
+	return slices.Clone(files), nil
 }
 
 // Run implements gitrepo.Git. It writes nothing; it only records the command.

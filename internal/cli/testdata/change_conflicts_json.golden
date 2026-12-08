@@ -1,0 +1,13 @@
+{
+  "change": 1,
+  "patchSet": 2,
+  "project": "demo",
+  "branch": "main",
+  "status": "new",
+  "branchCommit": "1111111111111111111111111111111111111111",
+  "mergeable": false,
+  "conflicts": [
+    "README.md",
+    "internal/cli/root.go"
+  ]
+}

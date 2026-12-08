@@ -73,11 +73,42 @@ func Execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	if err := root.ExecuteContext(ctx); err != nil {
+	err := root.ExecuteContext(ctx)
+	var exit *exitError
+	if err != nil && (!errors.As(err, &exit) || exit.err != nil) {
 		fmt.Fprintf(stderr, "gerrit: %v\n", err)
+	}
+	return ExitCode(err)
+}
+
+// exitError ends the program with code. err, when set, is reported like any other error;
+// without it the command has already said what happened.
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string {
+	if e.err == nil {
+		return fmt.Sprintf("exit status %d", e.code)
+	}
+	return e.err.Error()
+}
+
+func (e *exitError) Unwrap() error { return e.err }
+
+// ExitCode is the exit code for what a command returned: 0 for nil, 1 for an error, unless
+// the command chose another.
+func ExitCode(err error) int {
+	var exit *exitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &exit):
+		return exit.code
+	default:
 		return 1
 	}
-	return 0
 }
 
 // state is shared by every command: the resolved settings and where each came from.
