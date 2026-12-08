@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -28,6 +30,7 @@ func newCompletionCmd() *cobra.Command {
 			"  echo 'source <(gerrit completion zsh)' >> ~/.zshrc\n\n" +
 			"fish:\n" +
 			"  gerrit completion fish > ~/.config/fish/completions/gerrit.fish\n\n" +
+			"The scripts also complete grr, gerrit's short name, when it's installed.\n\n" +
 			"Then open a new shell. Values come from a cache that `gerrit config init` starts\n" +
 			"filling and `gerrit cache refresh` fills by hand; anything missing is fetched the\n" +
 			"first time it's completed.",
@@ -38,16 +41,27 @@ func newCompletionCmd() *cobra.Command {
 		Args:                  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		DisableFlagsInUseLine: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			out := cmd.OutOrStdout()
 			root := cmd.Root()
+			var script bytes.Buffer
+			var err error
 			switch args[0] {
 			case "bash":
-				return root.GenBashCompletionV2(out, true)
+				err = root.GenBashCompletionV2(&script, true)
 			case "zsh":
-				return root.GenZshCompletion(out)
+				err = root.GenZshCompletion(&script)
 			default:
-				return root.GenFishCompletion(out, true)
+				err = root.GenFishCompletion(&script, true)
 			}
+			if err != nil {
+				return err
+			}
+			// The same script completes the short name too.
+			withAlias, err := completion.AddAlias(args[0], script.String(), root.Name(), completion.ShortName)
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(cmd.OutOrStdout(), withAlias)
+			return err
 		},
 	}
 }
