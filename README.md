@@ -9,31 +9,36 @@ Gerrit over ssh, `gerrit` works with no extra credentials. Linux only.
 
 > **Status:** early development. Read-only commands (projects, changes, groups), reviewing
 > (votes, comments, reviewers, topics, abandon, restore, submit), pushing and checking out
-> changes, and shell completion work.
+> changes, merge-conflict checks, rebasing, relation chains and shell completion work.
 
 ## Install
 
-On Ubuntu or Debian, download the `.deb` for your machine (amd64 or arm64) from
-[GitHub Releases](https://github.com/mcshaman/gerrit-cli/releases) (from v0.10.0) and install
-it:
+On Ubuntu or Debian, install the `.deb` from the latest
+[GitHub Release](https://github.com/mcshaman/gerrit-cli/releases):
 
 ```sh
-sudo apt install ./gerrit-cli_0.10.0_amd64.deb
+version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+	https://github.com/mcshaman/gerrit-cli/releases/latest | sed 's|.*/v||')
+deb="gerrit-cli_${version}_$(dpkg --print-architecture).deb"
+curl -fLO "https://github.com/mcshaman/gerrit-cli/releases/download/v${version}/${deb}"
+sudo apt install "./${deb}"
 ```
 
 That installs `gerrit` in `/usr/bin` with its man pages (`man gerrit`, `man gerrit-change-list`)
-and shell completion for bash, zsh and fish; open a new shell to use it. To upgrade, install a
-newer `.deb` the same way.
-
-From v0.13.0 the package also installs `grr`, a short name for `gerrit`: `grr change list` is
-`gerrit change list`, with the same completion.
+and shell completion for bash, zsh and fish; open a new shell to use it. It also installs
+`grr`, a short name for `gerrit`: `grr change list` is `gerrit change list`, with the same
+completion. To upgrade, run the same commands again.
 
 On other Linux systems, take the binary and man pages from the `.tar.gz` archive instead and
 set up [shell completion](#shell-completion) yourself (the archive's `completions/` folder has
 the scripts):
 
 ```sh
-tar -xzf gerrit-cli_0.10.0_linux_amd64.tar.gz gerrit man
+version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+	https://github.com/mcshaman/gerrit-cli/releases/latest | sed 's|.*/v||')
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+curl -fL "https://github.com/mcshaman/gerrit-cli/releases/download/v${version}/gerrit-cli_${version}_linux_${arch}.tar.gz" |
+	tar -xz gerrit man
 install -m 755 gerrit ~/.local/bin/
 ln -s gerrit ~/.local/bin/grr   # the short name, if you want it
 install -m 644 -D -t ~/.local/share/man/man1 man/man1/*.1
@@ -102,6 +107,7 @@ gerrit project list --prefix tools/          # projects
 gerrit change list --owner self              # your open changes
 gerrit change list --reviewer self -A        # changes you review, in every project
 gerrit change list --status merged -n 10     # recently merged
+gerrit change list -A owner:alice -is:wip    # any Gerrit search operator; Tab completes them
 gerrit change view 12345                     # status, votes, files, latest comments
 gerrit change chain                          # the stack you're on, and which changes need a rebase
 gerrit group list --member alice             # groups alice belongs to
