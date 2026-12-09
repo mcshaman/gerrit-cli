@@ -82,9 +82,10 @@ type Checkout struct {
 }
 
 // CheckoutArgs returns the git commands that check out a patch set. A branch that already
-// points at the patch set is switched to; a missing one is fetched and created with the
-// change's branch as its upstream, so a later push uploads a new patch set; a branch that
-// has moved is left alone unless Force says to reset it.
+// points at the patch set is switched to; a missing one is fetched, with the change's branch
+// so its remote-tracking branch is current, and created with that branch as its upstream, so
+// a later push uploads a new patch set; a branch that has moved is left alone unless Force
+// says to reset it.
 func CheckoutArgs(c Checkout) ([][]string, error) {
 	if err := checkName("remote", c.Remote); err != nil {
 		return nil, err
@@ -92,6 +93,9 @@ func CheckoutArgs(c Checkout) ([][]string, error) {
 	branch := ChangeBranch(c.Change, c.PatchSet)
 	if c.Tip != "" && c.Tip == c.Revision {
 		return [][]string{{"switch", "--", branch}}, nil
+	}
+	if err := checkName("branch", c.Target); err != nil {
+		return nil, err
 	}
 	create := "--create"
 	if c.Tip != "" {
@@ -102,7 +106,9 @@ func CheckoutArgs(c Checkout) ([][]string, error) {
 		create = "--force-create"
 	}
 	return [][]string{
-		{"fetch", "--", c.Remote, ChangeRef(c.Change, c.PatchSet)},
+		// The change's branch comes along so git updates the remote-tracking branch the new
+		// branch tracks; the patch set comes first, so it is what FETCH_HEAD names.
+		{"fetch", "--", c.Remote, ChangeRef(c.Change, c.PatchSet), "refs/heads/" + c.Target},
 		{"switch", create, branch, "FETCH_HEAD"},
 		{"config", "branch." + branch + ".remote", c.Remote},
 		{"config", "branch." + branch + ".merge", "refs/heads/" + c.Target},
