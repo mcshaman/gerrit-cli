@@ -57,20 +57,33 @@ func newChangeListCmd(st *state) *cobra.Command {
 		Long: "Lists changes, newest first. Inside a git repository cloned from the configured\n" +
 			"Gerrit server, only changes for that project, and for the branch the current\n" +
 			"branch tracks, are listed unless --project, --branch, --all-projects or\n" +
-			"--all-branches says otherwise. Extra arguments are passed to Gerrit as search\n" +
-			"operators (see Gerrit's \"Searching Changes\" documentation); put -- before\n" +
-			"negated ones such as -is:wip.",
+			"--all-branches says otherwise.\n\n" +
+			"Any of Gerrit's search operators works as an argument too (see \"Searching\n" +
+			"Changes\" in Gerrit's documentation), and Tab completes them and their values.\n" +
+			"An operator takes the place of what a flag would have defaulted to:\n" +
+			"status: or is:merged instead of open changes, project: or branch: instead of\n" +
+			"the current repository's, limit: instead of 25. Negate one with a leading -,\n" +
+			"e.g. -is:wip.",
 		Example: "  gerrit change list --owner self\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change list --status merged --limit 10\n" +
 			"  gerrit change list is:wip label:Verified=-1\n" +
-			"  gerrit change list -- -is:wip",
+			"  gerrit change list -A owner:alice -is:wip\n" +
+			"  gerrit change list project:tools/cli status:merged",
+		ValidArgsFunction: st.completeOperators,
+		Annotations:       map[string]string{operatorArgs: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := st.client()
 			if err != nil {
 				return err
 			}
-			f.Extra = args
+			f.Extra = restoreOperators(args)
+			if !cmd.Flags().Changed("status") && gerrit.SetsStatus(f.Extra) {
+				f.Status = "all"
+			}
+			if !cmd.Flags().Changed("limit") && gerrit.SetsLimit(f.Extra) {
+				f.Limit = 0
+			}
 			if note := st.defaultToRepo(cmd, &f, allProjects, allBranches); note != "" && !asJSON {
 				fmt.Fprint(cmd.ErrOrStderr(), note+"\n")
 			}
@@ -120,12 +133,16 @@ func newChangeListCmd(st *state) *cobra.Command {
 	return cmd
 }
 
+// projectOperators are the search operators that choose projects.
+var projectOperators = []string{"project", "projects", "parentproject", "repo", "repository"}
+
 // defaultToRepo fills in the filter's project and branch from the current repository where
 // the user didn't give them, and returns a note saying so ("" when nothing was filled in).
 func (st *state) defaultToRepo(cmd *cobra.Command, f *gerrit.ChangeFilter, allProjects, allBranches bool) string {
-	if f.Project != "" || allProjects {
+	if f.Project != "" || allProjects || gerrit.UsesOperator(f.Extra, projectOperators...) {
 		return ""
 	}
+	allBranches = allBranches || gerrit.UsesOperator(f.Extra, "branch", "destination")
 	ctx := cmd.Context()
 	if f.Project = st.repoProject(ctx); f.Project == "" {
 		return ""

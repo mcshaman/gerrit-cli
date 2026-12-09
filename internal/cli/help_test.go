@@ -69,6 +69,10 @@ func checkExample(t *testing.T, root, cmd *cobra.Command, line string) {
 		if a == "--" {
 			break
 		}
+		// A command taking search operators takes negated ones such as -is:wip too.
+		if ran.Annotations["operator-args"] != "" && !strings.HasPrefix(a, "--") && strings.Contains(a, ":") {
+			continue
+		}
 		if !hasFlag(ran, a) {
 			t.Errorf("example %q: %s has no flag %s", line, ran.CommandPath(), a)
 		}
