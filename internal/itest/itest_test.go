@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/cli"
+	"github.com/mcshaman/gerrit-cli/internal/completion"
 )
 
 func TestMain(m *testing.M) {
@@ -80,8 +81,19 @@ func TestChangeListAndView(t *testing.T) {
 			t.Errorf("change view 1 = %q, want it to contain %q", out, want)
 		}
 	}
-	// Negated terms need "--" all the way to the server.
+	// Negated terms reach the server, with or without "--".
 	gerrit(t, "change", "list", "--all-projects", "--", "-is:wip")
+	gerrit(t, "change", "list", "--all-projects", "-is:wip")
+}
+
+// Gerrit accepts every search operator completion offers, and each fixed value.
+func TestCompletedOperators(t *testing.T) {
+	for _, op := range completion.Operators {
+		gerrit(t, "change", "list", "-A", "--json", op.Example)
+		for _, v := range op.Values {
+			gerrit(t, "change", "list", "-A", "--json", op.Name+":"+v.Value)
+		}
+	}
 }
 
 func TestGroups(t *testing.T) {
