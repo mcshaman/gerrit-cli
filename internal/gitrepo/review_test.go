@@ -82,7 +82,7 @@ func TestCheckoutArgs(t *testing.T) {
 	base := gitrepo.Checkout{Remote: "origin", Change: 12, PatchSet: 3, Revision: "abc", Target: "main"}
 	fetchAndCreate := func(create string) [][]string {
 		return [][]string{
-			{"fetch", "--", "origin", "refs/changes/12/12/3"},
+			{"fetch", "--", "origin", "refs/changes/12/12/3", "refs/heads/main"},
 			{"switch", create, "change/12/3", "FETCH_HEAD"},
 			{"config", "branch.change/12/3.remote", "origin"},
 			{"config", "branch.change/12/3.merge", "refs/heads/main"},
@@ -120,5 +120,10 @@ func TestCheckoutArgs(t *testing.T) {
 	bad.Remote = "-x"
 	if _, err := gitrepo.CheckoutArgs(bad); err == nil {
 		t.Fatal("CheckoutArgs(remote -x) error = nil, want an error")
+	}
+	bad = base
+	bad.Target = "-x"
+	if _, err := gitrepo.CheckoutArgs(bad); err == nil {
+		t.Fatal("CheckoutArgs(target -x) error = nil, want an error")
 	}
 }
