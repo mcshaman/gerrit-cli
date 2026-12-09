@@ -70,10 +70,9 @@ func DefaultDeps() Deps {
 // Execute runs the CLI with args (without the program name) and returns the exit code.
 func Execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root := NewRootCmd(DefaultDeps())
-	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	err := root.ExecuteContext(ctx)
+	err := Run(ctx, root, args)
 	var exit *exitError
 	if err != nil && (!errors.As(err, &exit) || exit.err != nil) {
 		fmt.Fprintf(stderr, "gerrit: %v\n", err)
