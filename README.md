@@ -137,9 +137,14 @@ detached HEAD), `push` takes the branch of the change HEAD, or a commit under it
 and failing that the remote's default branch, and says which it chose; `--branch` overrides it. `checkout` won't reset a branch you have committed to unless you
 pass `--force`. Without a change number, `checkout`, `change view`, `change chain`,
 `change conflicts`, `change rebase` and `open` use the change HEAD belongs to, found by the `Change-Id` line in its
-commit message; `checkout` then fetches its latest patch set, or says you already have it. Extra
-arguments to `change list` are passed to Gerrit as search operators, e.g.
-`gerrit change list is:wip`; put `--` before negated ones: `gerrit change list -- -is:wip`.
+commit message; `checkout` then fetches its latest patch set, or says you already have it.
+
+Any of Gerrit's search operators works as an argument to `change list`, and Tab completes
+them and their values (`is:<Tab>`, `owner:<Tab>`, `project:<Tab>`):
+`gerrit change list -A owner:alice -is:wip`. An operator replaces what the matching flag would
+have defaulted to: `status:merged` or `is:closed` instead of only open changes, `project:` or
+`branch:` instead of the current repository's, `limit:` instead of 25. The flags remain as
+shortcuts for the common filters.
 
 `change conflicts` tells you whether a change still merges cleanly into its branch, as the web
 UI's "Merge Conflict" label does. Gerrit's SSH commands don't report that, so it fetches the

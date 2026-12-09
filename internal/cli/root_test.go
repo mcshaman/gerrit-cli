@@ -93,8 +93,7 @@ func (e *env) run(t *testing.T, args ...string) result {
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	root.SetIn(strings.NewReader(e.stdin))
-	root.SetArgs(args)
-	res.err = root.ExecuteContext(t.Context())
+	res.err = cli.Run(t.Context(), root, args)
 	res.stdout, res.stderr = stdout.String(), stderr.String()
 	return res
 }
