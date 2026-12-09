@@ -53,6 +53,7 @@ gerrit-cli/
 │   │   ├── current.go           # The change HEAD belongs to, for commands given no change
 │   │   ├── git.go               # gerrit change push|checkout|open
 │   │   ├── group.go             # gerrit group list|members
+│   │   ├── operators.go         # Search operator arguments: completion, and negated ones such as -is:wip
 │   │   ├── project.go           # gerrit project list
 │   │   ├── review.go            # gerrit change review; gerrit change reviewer add|remove
 │   │   ├── root.go              # Root command, its shortcuts, settings from config file, env and flags, Execute
@@ -60,7 +61,8 @@ gerrit-cli/
 │   │   └── write.go             # What write commands share: --dry-run, --yes and the confirmation prompt
 │   ├── completion/
 │   │   ├── alias.go             # Makes the completion scripts cover grr, gerrit's short name
-│   │   └── completion.go        # What each kind of completion fetches; cache freshness rules
+│   │   ├── completion.go        # What each kind of completion fetches; cache freshness rules
+│   │   └── operators.go         # The change search operators completion offers, and their values
 │   ├── config/
 │   │   └── config.go            # Config file location, loading and saving
 │   ├── gerrit/
@@ -70,6 +72,7 @@ gerrit-cli/
 │   │   ├── client.go            # Client interface every command uses (commands, branches, dry-run line); ServerVersion
 │   │   ├── groups.go            # ls-groups, ls-members
 │   │   ├── projects.go          # ls-projects
+│   │   ├── search.go            # Which operators a search uses, so flags' defaults can step aside
 │   │   ├── write.go             # Write commands: review (votes, abandon, submit, rebase…), set-reviewers, set-topic; checks votes landed
 │   │   └── gerrittest/
 │   │       └── fake.go          # Scripted Client for tests; fails on unscripted commands
