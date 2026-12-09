@@ -85,9 +85,10 @@ func newCheckoutCmd(st *state) *cobra.Command {
 		Short: "Fetch a change and switch to it in a local branch",
 		Long: "Fetches the change's current patch set (or --patch-set) into a branch named\n" +
 			"change/<number>/<patch set> and switches to it. The branch tracks the change's\n" +
-			"target branch, so `gerrit push` from it uploads a new patch set. If the branch\n" +
-			"already exists and still holds the patch set, it just switches to it; if you\n" +
-			"have committed there since, it stops unless --force resets the branch.\n\n" +
+			"target branch, which is fetched too so that it's up to date, and `gerrit push`\n" +
+			"from it uploads a new patch set. If the branch already exists and still holds\n" +
+			"the patch set, it just switches to it; if you have committed there since, it\n" +
+			"stops unless --force resets the branch.\n\n" +
 			"Without a change, it takes the one HEAD belongs to (the Change-Id in its commit\n" +
 			"message) and fetches its latest patch set, unless HEAD already is that.",
 		Example: "  gerrit change checkout\n" +

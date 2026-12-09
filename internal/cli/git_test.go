@@ -93,7 +93,7 @@ func TestCheckout(t *testing.T) {
 
 	e.mustRun(t, "", "checkout", "1", "--host", "review.example.com")
 	want := [][]string{
-		{"fetch", "--", "origin", "refs/changes/01/1/2"},
+		{"fetch", "--", "origin", "refs/changes/01/1/2", "refs/heads/main"},
 		{"switch", "--create", "change/1/2", "FETCH_HEAD"},
 		{"config", "branch.change/1/2.remote", "origin"},
 		{"config", "branch.change/1/2.merge", "refs/heads/main"},
@@ -242,7 +242,7 @@ func TestCheckoutCurrentChange(t *testing.T) {
 	// HEAD is patch set 1; patch set 2 is the latest.
 	e := onChange1(t, patchSet1)
 	res := e.mustRun(t, "", "checkout", "--host", "review.example.com")
-	want := []string{"fetch", "--", "origin", "refs/changes/01/1/2"}
+	want := []string{"fetch", "--", "origin", "refs/changes/01/1/2", "refs/heads/main"}
 	if got := e.git.Calls(); len(got) != 4 || !slices.Equal(got[0], want) {
 		t.Fatalf("git calls = %q, want patch set 2 fetched first", got)
 	}
