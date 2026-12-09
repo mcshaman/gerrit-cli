@@ -160,7 +160,13 @@ func TestCheckoutAndPushNewPatchSet(t *testing.T) {
 		CurrentPatchSet struct{ Revision string }
 	}](t, gerrit(t, "change", "view", number, "--json")).CurrentPatchSet.Revision
 
+	// A stale origin/main (here: none at all) is brought up to date by the checkout.
+	runGit(t, dir, "update-ref", "-d", "refs/remotes/origin/main")
 	gerritStderr(t, "checkout", number)
+	serverMain, _, _ := strings.Cut(runGit(t, dir, "ls-remote", "origin", "refs/heads/main"), "\t")
+	if got := runGit(t, dir, "rev-parse", "origin/main"); got != serverMain {
+		t.Fatalf("origin/main after checkout = %s, want the server's main (%s)", got, serverMain)
+	}
 	branch := "change/" + number + "/1"
 	if got := runGit(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); got != branch {
 		t.Fatalf("branch after checkout = %q, want %q", got, branch)
