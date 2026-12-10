@@ -216,8 +216,7 @@ func TestChangeListRepoBranch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := demoClone(t)
 			e.git.Tracking = tt.tracking
-			query := append(append([]string{"query", "--format=JSON", "--", "status:open"}, tt.terms...), "limit:25")
-			e.fake.Reply(fixture(t, "changes.json"), query...)
+			e.replyList(t, append(append([]string{"status:open"}, tt.terms...), "limit:25")...)
 			res := e.mustRun(t, "", append([]string{"change", "list", "--host", "review.example.com"}, tt.args...)...)
 			if !strings.Contains(res.stderr, tt.note) {
 				t.Fatalf("change list stderr = %q, want it to contain %q", res.stderr, tt.note)
@@ -227,7 +226,7 @@ func TestChangeListRepoBranch(t *testing.T) {
 }
 
 // Change 1's Change-Id in the recorded fixtures.
-const changeID1 = "I0000000000000000000000000000000000000005"
+const changeID1 = "I0000000000000000000000000000000000000006"
 
 // onChange1 is a demo clone with HEAD at a patch set of change 1.
 func onChange1(t *testing.T, commit string) *env {

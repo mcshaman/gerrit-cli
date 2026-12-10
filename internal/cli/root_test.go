@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,7 @@ type env struct {
 	cacheDir   string
 	now        time.Time
 	refreshes  [][]string // background refreshes started, by their arguments
+	color      bool       // whether stdout takes colour
 }
 
 type result struct {
@@ -84,6 +86,7 @@ func (e *env) run(t *testing.T, args ...string) result {
 			e.refreshes = append(e.refreshes, args)
 			return nil
 		},
+		Color: func(io.Writer) bool { return e.color },
 	}
 	if e.remote != "" {
 		e.git.Remotes["origin"] = e.remote

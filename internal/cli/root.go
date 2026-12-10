@@ -18,6 +18,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/config"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
+	"github.com/mcshaman/gerrit-cli/internal/output"
 	"github.com/mcshaman/gerrit-cli/internal/sshexec"
 
 	"github.com/spf13/cobra"
@@ -49,6 +50,8 @@ type Deps struct {
 	Now      func() time.Time
 	// StartRefresh runs gerrit with args in the background without waiting for it.
 	StartRefresh func(args []string) error
+	// Color reports whether output to w may use colour. nil means never.
+	Color func(w io.Writer) bool
 }
 
 // DefaultDeps connects through the system ssh binary and reads the user's config file.
@@ -64,6 +67,7 @@ func DefaultDeps() Deps {
 		CacheDir:     cache.DefaultDir,
 		Now:          time.Now,
 		StartRefresh: startDetached,
+		Color:        output.ColorTerminal,
 	}
 }
 

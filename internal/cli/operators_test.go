@@ -30,7 +30,7 @@ func TestChangeListOperators(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newEnv(t)
-			e.fake.Reply(fixture(t, "changes.json"), append([]string{"query", "--format=JSON", "--"}, tt.terms...)...)
+			e.replyList(t, tt.terms...)
 			e.mustRun(t, "", append([]string{"change", "list", "--host", "review.example.com"}, tt.args...)...)
 		})
 	}
@@ -54,7 +54,7 @@ func TestChangeListOperatorsInClone(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := demoClone(t)
 			e.git.Tracking = &gitrepo.Upstream{Remote: "origin", Branch: "main"}
-			e.fake.Reply(fixture(t, "changes.json"), append([]string{"query", "--format=JSON", "--"}, tt.terms...)...)
+			e.replyList(t, tt.terms...)
 			res := e.mustRun(t, "", append([]string{"change", "list", "--host", "review.example.com"}, tt.args...)...)
 			if !strings.Contains(res.stderr, tt.note) || (tt.note == "" && res.stderr != "") {
 				t.Fatalf("change list stderr = %q, want %q", res.stderr, tt.note)

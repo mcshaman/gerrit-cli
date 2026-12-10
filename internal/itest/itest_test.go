@@ -86,6 +86,23 @@ func TestChangeListAndView(t *testing.T) {
 	gerrit(t, "change", "list", "--all-projects", "-is:wip")
 }
 
+// change list's status follows the server's submit requirements: change 3 is approved, and
+// change 2 has a -1 (testing/seed/gerrit.seed).
+func TestChangeListStatus(t *testing.T) {
+	out := gerrit(t, "change", "list", "-A", "change:2 OR change:3")
+	for _, want := range []string{
+		"3  Document the flags\n  status   Ready\n  votes\n    Code-Review  +2\n",
+		"2  Fix the login redirect\n  status   Not ready\n  votes\n    Code-Review  -1\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("change list = %q, want it to contain %q", out, want)
+		}
+	}
+	if out := gerrit(t, "change", "list", "-A", "--table", "change:3"); !strings.Contains(out, "3       Ready") {
+		t.Errorf("change list --table = %q, want change 3 Ready", out)
+	}
+}
+
 // Gerrit accepts every search operator completion offers, and each fixed value.
 func TestCompletedOperators(t *testing.T) {
 	for _, op := range completion.Operators {

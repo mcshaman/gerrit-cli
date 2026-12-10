@@ -1,7 +1,104 @@
 [
   {
-    "number": 1,
+    "number": 3,
+    "id": "I000000000000000000000000000000000000000e",
+    "project": "tools/cli",
+    "branch": "main",
+    "subject": "Document the flags",
+    "owner": {
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "username": "admin"
+    },
+    "url": "https://review.example.com/c/tools/cli/+/3",
+    "status": "NEW",
+    "open": true,
+    "createdOn": 1764900000,
+    "lastUpdated": 1764900000,
+    "currentPatchSet": {
+      "number": 1,
+      "revision": "000000000000000000000000000000000000000f",
+      "ref": "refs/changes/03/3/1",
+      "uploader": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "author": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "createdOn": 1764900000,
+      "kind": "REWORK",
+      "approvals": [
+        {
+          "type": "Code-Review",
+          "value": "2",
+          "by": {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "username": "admin"
+          },
+          "grantedOn": 1764900000
+        }
+      ],
+      "sizeInsertions": 9,
+      "sizeDeletions": 0
+    },
+    "submittable": true
+  },
+  {
+    "number": 2,
     "id": "I0000000000000000000000000000000000000005",
+    "project": "demo",
+    "branch": "stable",
+    "subject": "Fix the login redirect",
+    "owner": {
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "username": "admin"
+    },
+    "url": "https://review.example.com/c/demo/+/2",
+    "status": "NEW",
+    "open": true,
+    "createdOn": 1764900000,
+    "lastUpdated": 1764900000,
+    "currentPatchSet": {
+      "number": 1,
+      "revision": "0000000000000000000000000000000000000013",
+      "ref": "refs/changes/02/2/1",
+      "uploader": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "author": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "createdOn": 1764900000,
+      "kind": "REWORK",
+      "approvals": [
+        {
+          "type": "Code-Review",
+          "value": "-1",
+          "by": {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "username": "admin"
+          },
+          "grantedOn": 1764900000
+        }
+      ],
+      "sizeInsertions": 9,
+      "sizeDeletions": 0
+    }
+  },
+  {
+    "number": 1,
+    "id": "I0000000000000000000000000000000000000006",
     "project": "demo",
     "branch": "main",
     "topic": "progress",
@@ -18,23 +115,37 @@
     "status": "NEW",
     "open": true,
     "createdOn": 1764900000,
-    "lastUpdated": 1764900000
-  },
-  {
-    "number": 2,
-    "id": "I0000000000000000000000000000000000000006",
-    "project": "demo",
-    "branch": "stable",
-    "subject": "Fix the login redirect",
-    "owner": {
-      "name": "Administrator",
-      "email": "admin@example.com",
-      "username": "admin"
-    },
-    "url": "https://review.example.com/c/demo/+/2",
-    "status": "NEW",
-    "open": true,
-    "createdOn": 1764900000,
-    "lastUpdated": 1764900000
+    "lastUpdated": 1764900000,
+    "currentPatchSet": {
+      "number": 2,
+      "revision": "0000000000000000000000000000000000000007",
+      "ref": "refs/changes/01/1/2",
+      "uploader": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "author": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "createdOn": 1764900000,
+      "kind": "REWORK",
+      "approvals": [
+        {
+          "type": "Code-Review",
+          "value": "1",
+          "by": {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "username": "admin"
+          },
+          "grantedOn": 1764900000
+        }
+      ],
+      "sizeInsertions": 19,
+      "sizeDeletions": 0
+    }
   }
 ]
