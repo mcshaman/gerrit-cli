@@ -52,3 +52,8 @@ POST changes/  {"project":"tools/cli","branch":"main","subject":"Validate the fl
 POST changes/  {"project":"tools/cli","branch":"main","subject":"Print the usage","base_change":"9"}
 PUT  changes/8/edit/flags.go  {"binary_content":"data:text/plain;base64,cGFja2FnZSBmbGFncwoKLy8gUGFyc2UgcmVhZHMgdGhlIGNvbW1hbmQgbGluZS4KZnVuYyBQYXJzZSgpIHt9Cg=="}
 POST changes/8/edit:publish  {"notify":"NONE"}
+
+# For change list's status and votes: 2 gets a -1, and 3 is approved, so it's ready to
+# submit.
+POST changes/2/revisions/current/review  {"labels":{"Code-Review":-1}}
+POST changes/3/revisions/current/review  {"labels":{"Code-Review":2}}

@@ -1,3 +1,27 @@
-NUMBER  PROJECT  BRANCH  OWNER          UPDATED           SUBJECT
-1       demo     main    Administrator  2025-12-05 02:00  Add a progress bar
-2       demo     stable  Administrator  2025-12-05 02:00  Fix the login redirect
+3  Document the flags
+  status   Ready
+  votes
+    Code-Review  +2
+  project  tools/cli
+  branch   main
+  owner    Administrator
+  updated  2025-12-05 02:00
+
+2  Fix the login redirect
+  status   Not ready
+  votes
+    Code-Review  -1
+  project  demo
+  branch   stable
+  owner    Administrator
+  updated  2025-12-05 02:00
+
+1  Add a progress bar
+  status   Not ready
+  votes
+    Code-Review  +1
+  project  demo
+  branch   main
+  topic    progress
+  owner    Administrator
+  updated  2025-12-05 02:00

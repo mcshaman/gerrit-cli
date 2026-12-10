@@ -35,13 +35,13 @@ var labelVote = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*=[+-]?[0-9]+$`)
 // ResolveChange looks up a change by number or Change-Id, with its current patch set, so a
 // write command can name exactly what it changes.
 func ResolveChange(ctx context.Context, c Client, id string) (Change, error) {
-	return findChange(ctx, c, id, []string{"--current-patch-set"})
+	return findChange(ctx, c, id, []string{currentPatchSet})
 }
 
 // ResolveChangeWithPatchSets is ResolveChange plus every patch set, for commands that
 // work with a patch set other than the current one.
 func ResolveChangeWithPatchSets(ctx context.Context, c Client, id string) (Change, error) {
-	return findChange(ctx, c, id, []string{"--current-patch-set", "--patch-sets"})
+	return findChange(ctx, c, id, []string{currentPatchSet, "--patch-sets"})
 }
 
 // Revision returns the commit of patch set number, or false when the change has none.

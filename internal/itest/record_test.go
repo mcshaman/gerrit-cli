@@ -40,6 +40,10 @@ var recordings = []recording{
 		"query", "--format=JSON", "--current-patch-set", "--dependencies", "--",
 		"project:tools/cli", "branch:main", "status:open",
 	}},
+	// Changes 1, 2 and 3 only: the seed updates them one after the other, so their order is
+	// the same on every recording.
+	{"change_list.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1 OR change:2 OR change:3"}},
+	{"change_list_submittable.json", []string{"query", "--format=JSON", "--", "(", "change:1 OR change:2 OR change:3", ")", "is:submittable"}},
 }
 
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.

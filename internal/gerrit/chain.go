@@ -9,7 +9,7 @@ import (
 )
 
 // chainOptions are the query options RelationChain needs on every change.
-var chainOptions = []string{"--current-patch-set", "--dependencies"}
+var chainOptions = []string{currentPatchSet, "--dependencies"}
 
 // GetChangeWithDependencies looks up a change with its current patch set and the changes it
 // depends on and is needed by.
