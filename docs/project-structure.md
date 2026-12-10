@@ -34,7 +34,7 @@ gerrit-cli/
 │   │   └── gittest/             # In-memory Git for tests
 │   ├── golden/                  # Golden-file assertions (-update rewrites them)
 │   ├── itest/                   # Integration tests against a Docker Gerrit (build tag integration); fixture recording
-│   ├── output/                  # Aligned tables, JSON, timestamps
+│   ├── output/                  # Aligned tables, vertical listings, colour, JSON, timestamps
 │   ├── sshexec/                 # Client that runs the system ssh binary; quoting; explained ssh failures
 │   └── tools/gendocs/           # Writes docs/commands/ and the man pages
 ├── scripts/                     # One bash script per task (table in AGENTS.md); lib/ has shared dev Gerrit settings
