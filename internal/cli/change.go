@@ -49,6 +49,7 @@ func newChangeListCmd(st *state) *cobra.Command {
 		allProjects bool
 		allBranches bool
 		asJSON      bool
+		asTable     bool
 	)
 	cmd := &cobra.Command{
 		Use:     "list [search operators...]",
@@ -63,13 +64,19 @@ func newChangeListCmd(st *state) *cobra.Command {
 			"An operator takes the place of what a flag would have defaulted to:\n" +
 			"status: or is:merged instead of open changes, project: or branch: instead of\n" +
 			"the current repository's, limit: instead of 25. Negate one with a leading -,\n" +
-			"e.g. -is:wip.",
+			"e.g. -is:wip.\n\n" +
+			"Each change is shown with its number and subject, then its details: its\n" +
+			"status (Merged, Abandoned, WIP, Ready or Not ready), the votes on its current\n" +
+			"patch set, positive in green and negative in red, and its project, branch,\n" +
+			"topic, owner and when it was last updated. --table shows one change per line\n" +
+			"instead; --json is the format for scripts. Set NO_COLOR to turn colour off.",
 		Example: "  gerrit change list --owner self\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change list --status merged --limit 10\n" +
 			"  gerrit change list is:wip label:Verified=-1\n" +
 			"  gerrit change list -A owner:alice -is:wip\n" +
-			"  gerrit change list project:tools/cli status:merged",
+			"  gerrit change list project:tools/cli status:merged\n" +
+			"  gerrit change list --table",
 		ValidArgsFunction: st.completeOperators,
 		Annotations:       map[string]string{operatorArgs: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -91,7 +98,7 @@ func newChangeListCmd(st *state) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			changes, err := gerrit.QueryChanges(cmd.Context(), c, terms, false)
+			changes, err := gerrit.ListChanges(cmd.Context(), c, terms)
 			if err != nil {
 				return err
 			}
@@ -103,14 +110,11 @@ func newChangeListCmd(st *state) *cobra.Command {
 				fmt.Fprint(cmd.ErrOrStderr(), "No matching changes.\n")
 				return nil
 			}
-			rows := make([][]string, len(changes))
-			for i, ch := range changes {
-				rows[i] = []string{
-					strconv.Itoa(ch.Number), ch.Project, ch.Branch, ch.Owner.Display(),
-					output.Time(ch.LastUpdated, st.deps.Location), ch.Subject,
-				}
+			if asTable {
+				return changeTable(out, changes, st.deps.Location)
 			}
-			return output.Table(out, []string{"NUMBER", "PROJECT", "BRANCH", "OWNER", "UPDATED", "SUBJECT"}, rows)
+			color := st.deps.Color != nil && st.deps.Color(out)
+			return changeRecords(out, changes, st.deps.Location, color)
 		},
 	}
 	fl := cmd.Flags()
@@ -124,6 +128,8 @@ func newChangeListCmd(st *state) *cobra.Command {
 	fl.BoolVarP(&allProjects, "all-projects", "A", false, "don't limit the list to the current repository's project")
 	fl.BoolVar(&allBranches, "all-branches", false, "don't limit the list to the branch the current branch tracks")
 	fl.BoolVar(&asJSON, "json", false, "print JSON")
+	fl.BoolVar(&asTable, "table", false, "print one change per line, in columns")
+	cmd.MarkFlagsMutuallyExclusive("json", "table")
 	_ = cmd.RegisterFlagCompletionFunc("owner", st.complete(completion.Accounts, nil))
 	_ = cmd.RegisterFlagCompletionFunc("reviewer", st.complete(completion.Accounts, nil))
 	_ = cmd.RegisterFlagCompletionFunc("project", st.complete(completion.Projects, nil))
@@ -131,6 +137,60 @@ func newChangeListCmd(st *state) *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("status",
 		cobra.FixedCompletions([]string{"open", "merged", "abandoned", "closed", "all"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+// changeTable prints one change per line.
+func changeTable(w io.Writer, changes []gerrit.Change, loc *time.Location) error {
+	rows := make([][]string, len(changes))
+	for i, ch := range changes {
+		rows[i] = []string{
+			strconv.Itoa(ch.Number), ch.State(), ch.Project, ch.Branch, ch.Owner.Display(),
+			output.Time(ch.LastUpdated, loc), ch.Subject,
+		}
+	}
+	return output.Table(w, []string{"NUMBER", "STATUS", "PROJECT", "BRANCH", "OWNER", "UPDATED", "SUBJECT"}, rows)
+}
+
+// changeRecords prints each change's number and subject with its details indented below.
+func changeRecords(w io.Writer, changes []gerrit.Change, loc *time.Location, color bool) error {
+	records := make([]output.Record, len(changes))
+	for i, ch := range changes {
+		var votes []output.Field
+		if ch.CurrentPatchSet != nil {
+			votes = voteFields(ch.CurrentPatchSet.Votes(), color)
+		}
+		records[i] = output.Record{
+			Title: fmt.Sprintf("%d  %s", ch.Number, ch.Subject),
+			Fields: []output.Field{
+				{Name: "status", Value: ch.State()},
+				{Name: "votes", Fields: votes},
+				{Name: "project", Value: ch.Project},
+				{Name: "branch", Value: ch.Branch},
+				{Name: "topic", Value: ch.Topic},
+				{Name: "owner", Value: ch.Owner.Display()},
+				{Name: "updated", Value: output.Time(ch.LastUpdated, loc)},
+			},
+		}
+	}
+	return output.Records(w, records)
+}
+
+// voteFields lists votes one label per line, as "Code-Review  +2 +1", positive values in
+// green and negative ones in red when color is on.
+func voteFields(votes []gerrit.Vote, color bool) []output.Field {
+	fields := make([]output.Field, len(votes))
+	for i, v := range votes {
+		values := make([]string, len(v.Values))
+		for j, n := range v.Values {
+			c := output.Green
+			if n < 0 {
+				c = output.Red
+			}
+			values[j] = output.Paint(color, c, fmt.Sprintf("%+d", n))
+		}
+		fields[i] = output.Field{Name: v.Label, Value: strings.Join(values, " ")}
+	}
+	return fields
 }
 
 // projectOperators are the search operators that choose projects.

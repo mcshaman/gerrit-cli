@@ -112,6 +112,10 @@ work at the top level. Every command has examples in `--help`, and the full refe
   (`-A`, `--project`, `--branch` and `--all-branches` widen it). Without a change number,
   `checkout`, `open` and the `change` commands use the change HEAD belongs to, from the
   `Change-Id` in its commit message.
+- **`change list`** shows each change with its status (Ready, Not ready, WIP, Merged or
+  Abandoned) and its votes, positive in green and negative in red (`NO_COLOR` turns colour
+  off). `--table` gives one line per change; scripts should use
+  `--json`.
 - **Search operators** such as `is:wip` or `owner:alice` work as `change list` arguments, and
   replace what the flags would default to: `status:merged` instead of open changes,
   `project:` instead of the clone's.
