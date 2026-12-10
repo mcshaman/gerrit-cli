@@ -122,6 +122,8 @@ type Change struct {
 	// commit); NeededBy are the changes built on the current patch set.
 	DependsOn []Dependency `json:"dependsOn,omitempty"`
 	NeededBy  []Dependency `json:"neededBy,omitempty"`
+	// Submittable is filled in by ListChanges only.
+	Submittable bool `json:"submittable,omitempty"`
 }
 
 // Dependency is a patch set a change is built on, or that is built on it.
@@ -156,9 +158,12 @@ func QueryChanges(ctx context.Context, c Client, terms []string, details bool) (
 	return queryChanges(ctx, c, terms, options)
 }
 
+// currentPatchSet is the query option that includes each change's current patch set.
+const currentPatchSet = "--current-patch-set"
+
 // detailOptions are the query options that fill in a change's details.
 var detailOptions = []string{
-	"--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies",
+	currentPatchSet, "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies",
 }
 
 func queryChanges(ctx context.Context, c Client, terms, options []string) ([]Change, error) {

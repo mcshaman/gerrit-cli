@@ -7,18 +7,58 @@ import (
 
 var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--"}
 
+// replyList scripts the queries change list runs for terms with the recorded replies: the
+// changes with their current patch sets, and those that are submittable.
+func (e *env) replyList(t *testing.T, terms ...string) {
+	t.Helper()
+	main := append([]string{"query", "--format=JSON", "--current-patch-set", "--"}, terms...)
+	and := func(operator string) []string {
+		return append(append(append([]string{"query", "--format=JSON", "--", "("}, terms...), ")"), operator)
+	}
+	e.fake.Reply(fixture(t, "change_list.json"), main...)
+	e.fake.Reply(fixture(t, "change_list_submittable.json"), and("is:submittable")...)
+}
+
 func TestChangeList(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:open", "limit:25")
+	e.replyList(t, "status:open", "limit:25")
 	res := e.mustRun(t, "change_list", "change", "list", "--host", "review.example.com")
 	if res.stderr != "" {
 		t.Fatalf("change list stderr = %q, want nothing outside a repository", res.stderr)
 	}
 }
 
+func TestChangeListTable(t *testing.T) {
+	e := newEnv(t)
+	e.replyList(t, "status:open", "limit:25")
+	e.mustRun(t, "change_list_table", "change", "list", "--host", "review.example.com", "--table")
+
+	if res := e.run(t, "change", "list", "--host", "review.example.com", "--table", "--json"); res.err == nil {
+		t.Fatal("change list --table --json error = nil, want an error")
+	}
+}
+
+func TestChangeListColor(t *testing.T) {
+	e := newEnv(t)
+	e.color = true
+	e.replyList(t, "status:open", "limit:25")
+	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
+	for _, want := range []string{"Code-Review  \x1b[32m+2\x1b[0m", "Code-Review  \x1b[31m-1\x1b[0m"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change list = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+	// Tables and JSON stay plain.
+	for _, flag := range []string{"--table", "--json"} {
+		if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", flag); strings.Contains(res.stdout, "\x1b[") {
+			t.Errorf("change list %s = %q, want no colour", flag, res.stdout)
+		}
+	}
+}
+
 func TestChangeListFilters(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:merged", "owner:self", `reviewer:"Carol Example"`,
+	e.replyList(t, "status:merged", "owner:self", `reviewer:"Carol Example"`,
 		"project:tools/cli", "branch:main", "topic:progress", "-is:wip", "limit:5")
 	e.mustRun(t, "", "change", "ls", "--host", "review.example.com", "-s", "merged", "-o", "self",
 		"-r", "Carol Example", "-p", "tools/cli", "-b", "main", "-t", "progress", "-n", "5", "--", "-is:wip")
@@ -27,7 +67,7 @@ func TestChangeListFilters(t *testing.T) {
 func TestChangeListCurrentRepo(t *testing.T) {
 	e := newEnv(t)
 	e.remote = "ssh://alice@review.example.com:29418/tools/cli"
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:open", "project:tools/cli", "limit:25")
+	e.replyList(t, "status:open", "project:tools/cli", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
 	if !strings.Contains(res.stderr, "project tools/cli (current repo)") {
 		t.Fatalf("change list stderr = %q, want a note about the current repo", res.stderr)
@@ -37,9 +77,9 @@ func TestChangeListCurrentRepo(t *testing.T) {
 	if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--json"); res.stderr != "" {
 		t.Fatalf("change list --json stderr = %q, want nothing", res.stderr)
 	}
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:open", "limit:25")
+	e.replyList(t, "status:open", "limit:25")
 	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--all-projects")
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:open", "project:web/frontend", "limit:25")
+	e.replyList(t, "status:open", "project:web/frontend", "limit:25")
 	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--project", "web/frontend")
 
 	// A remote on another server is ignored.
@@ -49,10 +89,12 @@ func TestChangeListCurrentRepo(t *testing.T) {
 
 func TestChangeListJSONAndEmpty(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(fixture(t, "changes.json"), "query", "--format=JSON", "--", "status:open", "limit:25")
+	e.replyList(t, "status:open", "limit:25")
 	e.mustRun(t, "change_list_json", "change", "list", "--host", "review.example.com", "--json")
 
-	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "status:abandoned", "limit:25")
+	none := `{"type":"stats","rowCount":0}`
+	e.fake.Reply(none, "query", "--format=JSON", "--current-patch-set", "--", "status:abandoned", "limit:25")
+	e.fake.Reply(none, "query", "--format=JSON", "--", "(", "status:abandoned", "limit:25", ")", "is:submittable")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--status", "abandoned")
 	if res.stdout != "" || !strings.Contains(res.stderr, "No matching changes") {
 		t.Fatalf("change list = %q, stderr %q; want only a note on stderr", res.stdout, res.stderr)
