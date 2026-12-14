@@ -32,7 +32,7 @@ gerrit-cli/
 │   │   └── gerrittest/          # Scripted Client for tests; fails on unscripted commands
 │   ├── gitrepo/                 # git in the current clone: remotes, push, checkout, conflicts, submit settings
 │   │   └── gittest/             # In-memory Git for tests
-│   ├── golden/                  # Golden-file assertions (-update rewrites them)
+│   ├── golden/                  # Golden-file assertions, per Gerrit version (-update rewrites them)
 │   ├── itest/                   # Integration tests against a Docker Gerrit (build tag integration); fixture recording
 │   ├── output/                  # Aligned tables, vertical listings, colour, JSON, timestamps
 │   ├── sshexec/                 # Client that runs the system ssh binary; quoting; explained ssh failures

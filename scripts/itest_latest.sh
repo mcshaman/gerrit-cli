@@ -1,17 +1,32 @@
 #!/bin/bash
-# Checks gerrit against a newer Gerrit than the one the fixtures were recorded from: runs the
-# integration tests on that image, re-records internal/cli/testdata/gerrit/ from it and runs
-# internal/cli's golden tests on the new recordings, so a change in what Gerrit sends shows up
-# as a failing test. Prints how the recordings differ, then puts the committed ones back.
-# CI runs it nightly.
-# Usage: scripts/itest_latest.sh [image]   e.g. scripts/itest_latest.sh gerritcodereview/gerrit:3.15.0
-# The image defaults to gerritcodereview/gerrit:latest.
+# Checks gerrit against a newer Gerrit than the pinned one the fixtures were recorded from:
+# runs the integration tests on that image, re-records internal/cli/testdata/gerrit/ from it
+# and runs internal/cli's golden tests on the new recordings, so a change in what Gerrit sends
+# shows up as a failing test. The golden tests use the newer Gerrit's own golden files where
+# it gives different output (internal/golden). Prints how the recordings differ, then puts
+# the committed ones back. CI runs it nightly.
+#
+# Usage: scripts/itest_latest.sh [--update] [image]
+#   e.g. scripts/itest_latest.sh gerritcodereview/gerrit:3.16.0
+#   --update  write the golden files for the image's Gerrit version where its output differs,
+#             e.g. internal/cli/testdata/change_list_json.gerrit-3.16.golden, instead of
+#             failing; review and commit them
+#   image     defaults to gerritcodereview/gerrit:latest
 set -eufo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$PROJECT_DIR"
 
 readonly fixtures='internal/cli/testdata/gerrit'
+
+go_test_args=(
+	-count=1
+	./internal/cli/
+)
+if [ "${1:-}" = --update ]; then
+	go_test_args+=(-update)
+	shift
+fi
 
 if ! git diff --quiet HEAD -- "$fixtures"; then
 	echo "$fixtures has uncommitted changes, which this script would overwrite." >&2
@@ -34,9 +49,8 @@ docker pull --quiet "$GERRIT_IMAGE"
 
 scripts/itest.sh
 scripts/record_fixtures.sh
-echo "Recordings from $GERRIT_IMAGE that differ from the committed ones:"
+gerrit_version="$(sed -n 's/^gerrit version //p' "$fixtures/version.txt")"
+echo "Recordings from $GERRIT_IMAGE (Gerrit $gerrit_version) that differ from the committed ones:"
 git --no-pager diff --stat -- "$fixtures"
-# version.txt holds the server's version, which is meant to differ.
-git checkout HEAD -- "$fixtures/version.txt"
-go test -count=1 ./internal/cli/
+GOLDEN_GERRIT_VERSION="$gerrit_version" go test "${go_test_args[@]}"
 echo "gerrit works with $GERRIT_IMAGE."
