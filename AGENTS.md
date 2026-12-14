@@ -57,9 +57,20 @@ the commit):
   `scripts/record_fixtures.sh`, never hand-written or taken from a real server. To change one:
   change the seed, re-record, run `go test ./internal/cli/ -update` and check the golden diffs.
   Hand-write a reply only for what the Docker Gerrit can't produce, and say so.
-- The Gerrit image is pinned in `docker/docker-compose.yml` and `testing/gerrit-seed.yml`;
-  `scripts/itest_latest.sh` runs nightly on the newest image. To move to a new version, change
-  both pins, re-record and run `go test ./internal/cli/ -update`.
+- The Gerrit image pinned in `docker/docker-compose.yml` and `testing/gerrit-seed.yml` is the
+  oldest Gerrit we support: tests, fixtures and CI run on it. `scripts/itest_latest.sh` runs
+  nightly on the newest image, so a newer Gerrit that behaves differently shows up as a failure.
+- Where a newer Gerrit's output rightly differs, its golden file sits beside the pinned one as
+  `<name>.gerrit-<X.Y>.golden` and applies to X.Y and newer (`internal/golden`).
+  `scripts/itest_latest.sh --update [image]` writes them; review them before committing.
+- Code that exists only for a supported Gerrit older than some version carries a comment
+  starting `compat: Gerrit < X.Y` (e.g. `// compat: Gerrit < 3.15 counts ...`), saying what
+  the old version does differently.
+- To drop support for old versions, move both pins up, re-record, run
+  `go test ./internal/cli/ -update` and check the golden diffs. Delete the
+  `*.gerrit-<X.Y>.golden` files for versions up to the new pin. Then
+  `grep -rn 'compat: Gerrit < '` and, for every version up to the new pin, remove the old path
+  and keep only the new one.
 
 ## Safety and privacy (non-negotiable)
 

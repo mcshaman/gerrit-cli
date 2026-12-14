@@ -77,8 +77,10 @@ func (ps *PatchSet) ChangedFiles() []FileChange {
 }
 
 // countSize sets the patch set's totals from its files, when the query asked for them
-// (--files): Gerrit before 3.15 counts the commit message in sizeInsertions, so the
-// totals would otherwise depend on the server's version.
+// (--files), leaving out the commit message.
+//
+// compat: Gerrit < 3.15 counts the commit message in sizeInsertions; 3.15 doesn't. When
+// every supported Gerrit is 3.15 or newer, Gerrit's own totals are right and this can go.
 func (ps *PatchSet) countSize() {
 	if len(ps.Files) == 0 {
 		return
