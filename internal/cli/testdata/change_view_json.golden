@@ -1,6 +1,6 @@
 {
   "number": 1,
-  "id": "I0000000000000000000000000000000000000006",
+  "id": "Ic000001000000000000000000000000000000000",
   "project": "demo",
   "branch": "main",
   "topic": "progress",
@@ -14,14 +14,14 @@
     "username": "admin"
   },
   "url": "https://review.example.com/c/demo/+/1",
-  "commitMessage": "Add a progress bar\n\nChange-Id: I0000000000000000000000000000000000000006\n",
+  "commitMessage": "Add a progress bar\n\nChange-Id: Ic000001000000000000000000000000000000000\n",
   "status": "NEW",
   "open": true,
   "createdOn": 1764900000,
   "lastUpdated": 1764900000,
   "currentPatchSet": {
     "number": 2,
-    "revision": "0000000000000000000000000000000000000007",
+    "revision": "a001002000000000000000000000000000000000",
     "ref": "refs/changes/01/1/2",
     "uploader": {
       "name": "Administrator",
@@ -35,7 +35,7 @@
     },
     "createdOn": 1764900000,
     "parents": [
-      "0000000000000000000000000000000000000008"
+      "b001002000000000000000000000000000000000"
     ],
     "kind": "REWORK",
     "approvals": [

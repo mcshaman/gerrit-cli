@@ -1,14 +1,14 @@
 Add a progress bar:
   Status:    Active
   Change:    1
-  Change-Id: I0000000000000000000000000000000000000006
+  Change-Id: Ic000001000000000000000000000000000000000
   URL:       https://review.example.com/c/demo/+/1
   Refspec:   refs/changes/01/1/2
   Patch set: 2
-  Commit:    0000000000000000000000000000000000000007
+  Commit:    a001002000000000000000000000000000000000
   Repo:      demo
   Branch:    main
-  Parent:    0000000000000000000000000000000000000008
+  Parent:    b001002000000000000000000000000000000000
   Topic:     progress
   Hashtags:  ux
   Created:   2025-12-05 02:00
@@ -23,7 +23,7 @@ Votes:
 Commit message:
     Add a progress bar
 
-    Change-Id: I0000000000000000000000000000000000000006
+    Change-Id: Ic000001000000000000000000000000000000000
 
 Files (2):
   A README.md (+3 -0)

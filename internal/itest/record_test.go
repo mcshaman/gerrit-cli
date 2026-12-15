@@ -3,10 +3,14 @@
 package itest_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/config"
@@ -79,7 +83,11 @@ func TestRecordFixtures(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", r.file, err)
 		}
-		files, replies = append(files, r.file), append(replies, string(out))
+		reply := string(out)
+		if r.args[0] == "query" {
+			reply = orderChanges(reply)
+		}
+		files, replies = append(files, r.file), append(replies, reply)
 	}
 	for _, r := range restRecordings {
 		out, err := rest.Get(t.Context(), r.path)
@@ -99,6 +107,35 @@ func TestRecordFixtures(t *testing.T) {
 	}
 }
 
+// orderChanges puts the changes in a query reply in the order Gerrit gives changes updated
+// at the same moment: highest number first, with the stats line last. Gerrit sorts by when a
+// change was last updated, to the second, so how the seeding's updates fall across seconds
+// would otherwise decide the order; stabilize then gives every change the same time anyway.
+func orderChanges(reply string) string {
+	type line struct {
+		text   string
+		number int // 0 for a line that isn't a change, such as the stats
+	}
+	var changes, others []line
+	for text := range strings.Lines(reply) {
+		var l struct {
+			Type   string `json:"type"`
+			Number int    `json:"number"`
+		}
+		if err := json.Unmarshal([]byte(text), &l); err != nil || l.Type != "" || l.Number == 0 {
+			others = append(others, line{text: text})
+			continue
+		}
+		changes = append(changes, line{text: text, number: l.Number})
+	}
+	slices.SortStableFunc(changes, func(a, b line) int { return b.number - a.number })
+	var b strings.Builder
+	for _, l := range append(changes, others...) {
+		b.WriteString(l.text)
+	}
+	return b.String()
+}
+
 var (
 	timestamp = regexp.MustCompile(`"(createdOn|lastUpdated|timestamp|grantedOn)":\d+`)
 	// The REST API's timestamps, e.g. "date":"2026-12-15 03:38:14.000000000".
@@ -110,23 +147,205 @@ var (
 
 // stabilize replaces what differs between recordings, so recording again gives the same
 // files: every timestamp becomes one fixed time (seeding takes a second or two, so which
-// events share a second varies), hashes are numbered in the order they first appear, and the
-// server's address becomes review.example.com.
+// events share a second varies), hashes become stand-ins (identify, nameParents), approvals
+// are sorted, and the server's address becomes review.example.com.
 func stabilize(replies []string) []string {
 	const fixedTime = `"$1":1764900000` // 2025-12-05 02:00 UTC
-	hashes := map[string]string{}
+	names := identify(replies)
+	// standIns are the stand-ins already in the text, which look like hashes too.
+	standIns := map[string]bool{}
+	for _, n := range names {
+		standIns[n] = true
+	}
+	others := map[string]string{}
 	out := make([]string, len(replies))
 	for i, reply := range replies {
 		reply = timestamp.ReplaceAllString(reply, fixedTime)
 		reply = restTime.ReplaceAllString(reply, `"$1":"2025-12-05 02:00:00.000000000"`)
+		reply = sortApprovals(reply)
+		reply = nameParents(reply, names, standIns)
 		reply = hash.ReplaceAllStringFunc(reply, func(s string) string {
-			if _, ok := hashes[s]; !ok {
-				hashes[s] = fmt.Sprintf("%040x", len(hashes)+1)
+			switch name, ok := names[s]; {
+			case standIns[s]:
+				return s
+			case ok:
+				return name
 			}
-			return hashes[s]
+			if _, ok := others[s]; !ok {
+				others[s] = fmt.Sprintf("%07x%033d", len(others)+1, 0)
+			}
+			return others[s]
 		})
 		reply = serverURL.ReplaceAllString(reply, "https://review.example.com/")
 		out[i] = runTime.ReplaceAllString(reply, `"runTimeMilliseconds":0`)
 	}
 	return out
+}
+
+// patchSetRef matches a patch set's ref, refs/changes/<last two digits>/<change>/<patch set>.
+var patchSetRef = regexp.MustCompile(`^refs/changes/\d+/(\d+)/(\d+)$`)
+
+// identify names the hashes in replies by what they are, so a stand-in doesn't depend on
+// where the hash first appears: change 3's Change-Id becomes Ic000003000…, and the revision
+// of change 1's patch set 2 becomes a001002000…, which still reads as such when shortened to
+// 7 characters. Other hashes, such as branch commits, are left for stabilize to number.
+func identify(replies []string) map[string]string {
+	names := map[string]string{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			// A change over SSH (id, number) or REST (change_id, _number).
+			for _, keys := range [][2]string{{"id", "number"}, {"change_id", "_number"}} {
+				id, _ := v[keys[0]].(string)
+				n, _ := v[keys[1]].(float64)
+				if len(id) == 41 && id[0] == 'I' && n > 0 {
+					names[id[1:]] = fmt.Sprintf("c%06d%033d", int(n), 0)
+				}
+			}
+			// A patch set, or a dependency on one: its revision and ref.
+			rev, _ := v["revision"].(string)
+			ref, _ := v["ref"].(string)
+			if m := patchSetRef.FindStringSubmatch(ref); m != nil && len(rev) == 40 {
+				change, _ := strconv.Atoi(m[1])
+				ps, _ := strconv.Atoi(m[2])
+				names[rev] = fmt.Sprintf("a%03d%03d%033d", change, ps, 0)
+			}
+			for _, e := range v {
+				walk(e)
+			}
+		}
+	}
+	for _, reply := range replies {
+		// An SSH query reply has a JSON object per line; a REST reply is one JSON value.
+		for _, part := range append(strings.Split(reply, "\n"), reply) {
+			var v any
+			if json.Unmarshal([]byte(part), &v) == nil {
+				walk(v)
+			}
+		}
+	}
+	return names
+}
+
+// patchSetParents matches a patch set's parents and the ref that follows them.
+var patchSetParents = regexp.MustCompile(`"parents":\[([^\]]*)\],"ref":"refs/changes/\d+/(\d+)/(\d+)"`)
+
+// nameParents names each parent of a patch set that isn't itself a patch set in names after
+// the patch set, and adds the names to standIns: the first parent of change 3's patch set 1 becomes b0030010…. A branch's
+// commit can't be named by what it is: projects created in the same second get the same
+// empty initial commit, and in different seconds different ones.
+func nameParents(reply string, names map[string]string, standIns map[string]bool) string {
+	return patchSetParents.ReplaceAllStringFunc(reply, func(m string) string {
+		sub := patchSetParents.FindStringSubmatch(m)
+		change, _ := strconv.Atoi(sub[2])
+		ps, _ := strconv.Atoi(sub[3])
+		i := 0
+		parents := hash.ReplaceAllStringFunc(sub[1], func(h string) string {
+			i++
+			if name, ok := names[h]; ok {
+				return name
+			}
+			name := fmt.Sprintf("b%03d%03d%d%032d", change, ps, i-1, 0)
+			standIns[name] = true
+			return name
+		})
+		return strings.Replace(m, sub[1], parents, 1)
+	})
+}
+
+var approvalsKey = regexp.MustCompile(`"approvals":\[`)
+
+// sortApprovals sorts each list of approvals in a query reply by label, then voter: Gerrit
+// lists votes cast in the same second in any order. The approvals keep Gerrit's exact bytes.
+func sortApprovals(reply string) string {
+	var b strings.Builder
+	for {
+		loc := approvalsKey.FindStringIndex(reply)
+		if loc == nil {
+			b.WriteString(reply)
+			return b.String()
+		}
+		start := loc[1] - 1 // the "["
+		dec := json.NewDecoder(strings.NewReader(reply[start:]))
+		var approvals []json.RawMessage
+		if err := dec.Decode(&approvals); err != nil {
+			b.WriteString(reply)
+			return b.String()
+		}
+		key := func(raw json.RawMessage) string {
+			var a struct {
+				Type string `json:"type"`
+				By   struct {
+					Username string `json:"username"`
+					Email    string `json:"email"`
+				} `json:"by"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			return a.Type + "\x00" + a.By.Username + "\x00" + a.By.Email
+		}
+		slices.SortStableFunc(approvals, func(x, y json.RawMessage) int { return strings.Compare(key(x), key(y)) })
+		parts := make([]string, len(approvals))
+		for i, a := range approvals {
+			parts[i] = string(a)
+		}
+		b.WriteString(reply[:start] + "[" + strings.Join(parts, ",") + "]")
+		reply = reply[start+int(dec.InputOffset()):]
+	}
+}
+
+func TestOrderChanges(t *testing.T) {
+	reply := `{"project":"tools/cli","number":8}
+{"project":"tools/cli","number":3}
+{"project":"tools/cli","number":10}
+{"project":"tools/cli","number":9}
+{"type":"stats","rowCount":4}
+`
+	want := `{"project":"tools/cli","number":10}
+{"project":"tools/cli","number":9}
+{"project":"tools/cli","number":8}
+{"project":"tools/cli","number":3}
+{"type":"stats","rowCount":4}
+`
+	if got := orderChanges(reply); got != want {
+		t.Fatalf("orderChanges() =\n%s\nwant\n%s", got, want)
+	}
+	// An error reply, or one without changes, stays as it is.
+	for _, reply := range []string{`{"type":"error","message":"bad query"}` + "\n", `{"type":"stats","rowCount":0}` + "\n"} {
+		if got := orderChanges(reply); got != reply {
+			t.Errorf("orderChanges(%q) = %q, want it unchanged", reply, got)
+		}
+	}
+}
+
+func TestStabilize(t *testing.T) {
+	rev := func(c byte) string { return strings.Repeat(string(c), 40) }
+	replies := []string{
+		// A hash outside a patch set's parents gets a plain number; as a parent it's named
+		// after the patch set, unless it's a patch set itself.
+		`{"revision":"` + rev('f') + `"}` + "\n",
+		`{"number":4,"currentPatchSet":{"number":1,"revision":"` + rev('3') + `","ref":"refs/changes/04/4/1"}}` + "\n",
+		`{"id":"I` + rev('1') + `","number":3,"currentPatchSet":{"number":2,"revision":"` + rev('2') + `","parents":["` + rev('f') + `","` + rev('3') + `"],"ref":"refs/changes/03/3/2",` +
+			`"approvals":[{"type":"Verified","value":"1","by":{"username":"ci"}},{"type":"Code-Review","value":"2","by":{"username":"bob"}},{"type":"Code-Review","value":"1","by":{"username":"alice"}}]}}` + "\n" +
+			`{"type":"stats","rowCount":1}` + "\n",
+		`{"change_id":"I` + rev('1') + `","_number":3,"meta_rev_id":"` + rev('e') + `"}`,
+	}
+	got := stabilize(replies)
+	want := []string{
+		`{"revision":"0000001000000000000000000000000000000000"}` + "\n",
+		`{"number":4,"currentPatchSet":{"number":1,"revision":"a004001000000000000000000000000000000000","ref":"refs/changes/04/4/1"}}` + "\n",
+		`{"id":"Ic000003000000000000000000000000000000000","number":3,"currentPatchSet":{"number":2,"revision":"a003002000000000000000000000000000000000","parents":["b003002000000000000000000000000000000000","a004001000000000000000000000000000000000"],"ref":"refs/changes/03/3/2",` +
+			`"approvals":[{"type":"Code-Review","value":"1","by":{"username":"alice"}},{"type":"Code-Review","value":"2","by":{"username":"bob"}},{"type":"Verified","value":"1","by":{"username":"ci"}}]}}` + "\n" +
+			`{"type":"stats","rowCount":1}` + "\n",
+		`{"change_id":"Ic000003000000000000000000000000000000000","_number":3,"meta_rev_id":"0000002000000000000000000000000000000000"}`,
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("stabilize()[%d] =\n%s\nwant\n%s", i, got[i], want[i])
+		}
+	}
 }
