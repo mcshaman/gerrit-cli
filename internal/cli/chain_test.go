@@ -16,7 +16,7 @@ var dependencyArgs = []string{"query", "--format=JSON", "--current-patch-set", "
 
 // Change 10's Change-Id in the recorded chain fixtures: 10 is built on 9, and 9 on an old
 // patch set of 8.
-const changeID10 = "I000000000000000000000000000000000000000a"
+const changeID10 = "Ic000010000000000000000000000000000000000"
 
 func chainEnv(t *testing.T) *env {
 	t.Helper()
