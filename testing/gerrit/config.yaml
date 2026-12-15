@@ -4,3 +4,7 @@
 host: ${COMPOSE_PROJECT_NAME}
 port: ${GERRIT_SSH_PORT}
 ssh_command: ssh -F ${STATE_DIR}/ssh_config
+# The REST API, with the Gerrit image's admin HTTP password: a throwaway on 127.0.0.1.
+http_url: http://127.0.0.1:${GERRIT_HTTP_PORT}/
+http_user: admin
+http_token: secret

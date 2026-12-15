@@ -163,8 +163,14 @@ func TestRelationChain(t *testing.T) {
 	if !strings.HasSuffix(stderr, "  gerrit change rebase 9\n  gerrit change rebase 10\n") {
 		t.Fatalf("chain of 10: stderr %q, want the rebases of 9 then 10", stderr)
 	}
-	if out := gerrit(t, "change", "view", "9"); !strings.Contains(out, "Depends on: 8, patch set 1 (not current") {
-		t.Fatalf("change view 9 = %q, want its outdated dependency", out)
+	nine := decode[struct {
+		DependsOn []struct {
+			Number            int
+			IsCurrentPatchSet bool
+		}
+	}](t, gerrit(t, "change", "view", "9", "--json"))
+	if len(nine.DependsOn) != 1 || nine.DependsOn[0].Number != 8 || nine.DependsOn[0].IsCurrentPatchSet {
+		t.Fatalf("change view 9 --json dependsOn = %+v, want patch set 1 of 8, not current", nine.DependsOn)
 	}
 
 	// Doing what it says brings the chain up to date.

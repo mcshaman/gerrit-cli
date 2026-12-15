@@ -9,13 +9,14 @@ import (
 	"sync"
 )
 
-// Fake is a gerrit.Client that answers only the commands it was told about and records
-// every call. An unexpected command returns an error, so a test fails loudly when a
+// Fake is a gerrit.Client and gerrit.REST that answers only the commands and REST paths it
+// was told about and records every call. An unexpected command returns an error, so a test fails loudly when a
 // command runs something it shouldn't (for example a write command).
 type Fake struct {
 	mu       sync.Mutex
 	replies  map[string]reply
 	branches map[string][]string
+	rest     map[string]reply
 	calls    [][]string
 }
 
@@ -26,7 +27,7 @@ type reply struct {
 
 // New returns a Fake with no scripted replies.
 func New() *Fake {
-	return &Fake{replies: map[string]reply{}, branches: map[string][]string{}}
+	return &Fake{replies: map[string]reply{}, branches: map[string][]string{}, rest: map[string]reply{}}
 }
 
 // Reply makes the command args answer with out.
@@ -87,6 +88,34 @@ func (*Fake) CommandLine(args ...string) string {
 		words = append(words, a)
 	}
 	return strings.Join(words, " ")
+}
+
+// ReplyREST makes Get(path) return body.
+func (f *Fake) ReplyREST(body, path string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rest[path] = reply{out: []byte(body)}
+	return f
+}
+
+// FailREST makes Get(path) return err.
+func (f *Fake) FailREST(err error, path string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rest[path] = reply{err: err}
+	return f
+}
+
+// Get implements gerrit.REST. It is recorded in Calls as "GET <path>".
+func (f *Fake) Get(_ context.Context, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, []string{"GET", path})
+	r, ok := f.rest[path]
+	if !ok {
+		return nil, fmt.Errorf("gerrittest: unexpected REST request %q", path)
+	}
+	return r.out, r.err
 }
 
 // Calls returns every command run so far, in order.

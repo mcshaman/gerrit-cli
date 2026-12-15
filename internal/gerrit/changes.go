@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // ErrNotFound is returned when a change or other object doesn't exist or isn't visible.
@@ -30,6 +32,18 @@ func (a Account) Display() string {
 		return a.Username
 	default:
 		return a.Email
+	}
+}
+
+// Same reports whether a and b are the same account: by username, else email, else name.
+func (a Account) Same(b Account) bool {
+	switch {
+	case a.Username != "" || b.Username != "":
+		return a.Username == b.Username
+	case a.Email != "" || b.Email != "":
+		return a.Email == b.Email
+	default:
+		return a.Name == b.Name
 	}
 }
 
@@ -57,6 +71,7 @@ type PatchSet struct {
 	Uploader       Account      `json:"uploader"`
 	Author         Account      `json:"author"`
 	CreatedOn      int64        `json:"createdOn"`
+	Parents        []string     `json:"parents,omitempty"`
 	Kind           string       `json:"kind,omitempty"`
 	Approvals      []Approval   `json:"approvals,omitempty"`
 	Files          []FileChange `json:"files,omitempty"`
@@ -74,6 +89,14 @@ func (ps *PatchSet) ChangedFiles() []FileChange {
 		}
 	}
 	return files
+}
+
+// tidy sorts the approvals by label, keeping Gerrit's order within one, so output doesn't
+// change from one query to the next (Gerrit stores vote times to the second and lists
+// votes cast in the same second in any order), and fixes the size.
+func (ps *PatchSet) tidy() {
+	slices.SortStableFunc(ps.Approvals, func(a, b Approval) int { return strings.Compare(a.Type, b.Type) })
+	ps.countSize()
 }
 
 // countSize sets the patch set's totals from its files, when the query asked for them
@@ -126,6 +149,10 @@ type Change struct {
 	NeededBy  []Dependency `json:"neededBy,omitempty"`
 	// Submittable is filled in by ListChanges only.
 	Submittable bool `json:"submittable,omitempty"`
+	// Mergeable is filled in by GetChange, for open changes only: false when the change
+	// conflicts with its branch. It stays nil when the server doesn't compute mergeability
+	// (change.mergeabilityComputationBehavior, NEVER by default).
+	Mergeable *bool `json:"mergeable,omitempty"`
 }
 
 // Dependency is a patch set a change is built on, or that is built on it.
@@ -183,6 +210,16 @@ func queryChanges(ctx context.Context, c Client, terms, options []string) ([]Cha
 	return parseQuery(out)
 }
 
+// QueryError is an error Gerrit reports in a query's reply, such as a search operator the
+// server doesn't support.
+type QueryError struct {
+	Message string
+}
+
+func (e *QueryError) Error() string {
+	return "query changes: " + e.Message
+}
+
 func parseQuery(out []byte) ([]Change, error) {
 	changes := []Change{}
 	sc := bufio.NewScanner(bytes.NewReader(out))
@@ -203,17 +240,17 @@ func parseQuery(out []byte) ([]Change, error) {
 		case "stats":
 			continue
 		case "error":
-			return nil, fmt.Errorf("query changes: %s", kind.Message)
+			return nil, &QueryError{Message: kind.Message}
 		}
 		var ch Change
 		if err := json.Unmarshal(line, &ch); err != nil {
 			return nil, fmt.Errorf("query changes: unexpected reply: %w", err)
 		}
 		if ch.CurrentPatchSet != nil {
-			ch.CurrentPatchSet.countSize()
+			ch.CurrentPatchSet.tidy()
 		}
 		for i := range ch.PatchSets {
-			ch.PatchSets[i].countSize()
+			ch.PatchSets[i].tidy()
 		}
 		changes = append(changes, ch)
 	}
@@ -223,9 +260,84 @@ func parseQuery(out []byte) ([]Change, error) {
 	return changes, nil
 }
 
-// GetChange returns one change with details. id is a change number or a Change-Id.
+// GetChange returns one change with details. id is a change number or a Change-Id. An open
+// change's Mergeable comes from an is:mergeable search alongside the main query, when the
+// server supports that operator.
 func GetChange(ctx context.Context, c Client, id string) (Change, error) {
-	return findChange(ctx, c, id, detailOptions)
+	if err := checkID(id); err != nil {
+		return Change{}, err
+	}
+	var (
+		wg           sync.WaitGroup
+		mergeable    []Change
+		mergeableErr error
+	)
+	wg.Go(func() {
+		mergeable, mergeableErr = queryChanges(ctx, c, []string{"change:" + id, "is:mergeable"}, nil)
+	})
+	ch, err := findChange(ctx, c, id, detailOptions)
+	wg.Wait()
+	var ambiguous *AmbiguousError
+	switch {
+	case errors.As(err, &ambiguous):
+		// The caller may still pick one of them.
+		if err := markMergeable(ambiguous.Changes, mergeable, mergeableErr); err != nil {
+			return Change{}, err
+		}
+		return Change{}, err
+	case err != nil:
+		return Change{}, err
+	}
+	changes := []Change{ch}
+	if err := markMergeable(changes, mergeable, mergeableErr); err != nil {
+		return Change{}, err
+	}
+	return changes[0], nil
+}
+
+// markMergeable sets Mergeable on each open change in changes: true when it is among
+// mergeable, the changes an is:mergeable search found. searchErr is that search's error;
+// when it says the server doesn't support the operator, Mergeable stays unknown.
+func markMergeable(changes, mergeable []Change, searchErr error) error {
+	var queryErr *QueryError
+	if errors.As(searchErr, &queryErr) && strings.Contains(queryErr.Message, "is:mergeable") {
+		return nil
+	}
+	for i := range changes {
+		ch := &changes[i]
+		if !ch.Open {
+			continue
+		}
+		if searchErr != nil {
+			return fmt.Errorf("check whether change %d merges: %w", ch.Number, searchErr)
+		}
+		ok := slices.ContainsFunc(mergeable, func(m Change) bool { return m.Number == ch.Number })
+		ch.Mergeable = &ok
+	}
+	return nil
+}
+
+// Statuses are the change's statuses as the web UI's change view shows them: Merged or
+// Abandoned for a closed change; for an open one Merge Conflict and Work in Progress, as
+// they apply, or else Active. Merge Conflict needs Mergeable, which GetChange fills in.
+func (ch Change) Statuses() []string {
+	switch ch.Status {
+	case "MERGED":
+		return []string{"Merged"}
+	case "ABANDONED":
+		return []string{"Abandoned"}
+	}
+	var statuses []string
+	if ch.Mergeable != nil && !*ch.Mergeable {
+		statuses = append(statuses, "Merge Conflict")
+	}
+	if ch.WIP {
+		statuses = append(statuses, "Work in Progress")
+	}
+	if len(statuses) == 0 {
+		statuses = append(statuses, "Active")
+	}
+	return statuses
 }
 
 // AmbiguousError is returned when a Change-Id names several changes: one change can be
@@ -267,8 +379,8 @@ func Narrow(changes []Change, project, branch string) []Change {
 
 // findChange returns the one change id names, queried with options.
 func findChange(ctx context.Context, c Client, id string, options []string) (Change, error) {
-	if id == "" || strings.ContainsAny(id, " \t\"") {
-		return Change{}, fmt.Errorf("%q is not a change number or Change-Id", id)
+	if err := checkID(id); err != nil {
+		return Change{}, err
 	}
 	changes, err := queryChanges(ctx, c, []string{"change:" + id}, options)
 	if err != nil {
@@ -282,6 +394,15 @@ func findChange(ctx context.Context, c Client, id string, options []string) (Cha
 	default:
 		return Change{}, &AmbiguousError{ID: id, Changes: changes}
 	}
+}
+
+// checkID returns an error when id can't be a change number or Change-Id, so it can't add
+// search terms of its own.
+func checkID(id string) error {
+	if id == "" || strings.ContainsAny(id, " \t\"") {
+		return fmt.Errorf("%q is not a change number or Change-Id", id)
+	}
+	return nil
 }
 
 // Term builds a search operator, quoting the value when it holds spaces, quotes or

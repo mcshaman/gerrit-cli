@@ -1,9 +1,9 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -223,7 +223,24 @@ func newChangeViewCmd(st *state) *cobra.Command {
 		Use:   "view [<number|Change-Id>]",
 		Short: "Show a change: status, votes, reviewers, files and comments",
 		Long: "Shows a change's status, votes, reviewers, files and comments; without a change,\n" +
-			"the one HEAD belongs to (the Change-Id in its commit message).",
+			"the one HEAD belongs to (the Change-Id in its commit message).\n\n" +
+			"It follows the web UI's change page: the subject, then the change's details, with\n" +
+			"the owner's and each reviewer's Code-Review vote next to their name, positive in\n" +
+			"green and negative in red; every vote on the current patch set by label; then the\n" +
+			"commit message, files and latest comments. `gerrit change chain` shows the\n" +
+			"changes it depends on and those that depend on it.\n\n" +
+			"With an HTTP access token (see `gerrit --help`), it reads Gerrit's\n" +
+			"REST API too and shows, in place of the votes, the web UI's Submit Requirements (a\n" +
+			"green tick or grey cross each, with the votes on the labels it uses) and Trigger\n" +
+			"Votes (labels no requirement uses, which start automation such as builds). If\n" +
+			"the token is set but the REST API can't be reached with it, it stops with the error.\n\n" +
+			"The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck\n" +
+			"through) for a closed change; for an open one Merge Conflict (red) and Work in\n" +
+			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict needs the\n" +
+			"HTTP access token or a server that computes mergeability for searches\n" +
+			"(change.mergeabilityComputationBehavior, off by default); --json then includes\n" +
+			"\"mergeable\". `gerrit change conflicts` checks with git instead. Set NO_COLOR to\n" +
+			"turn colour off.",
 		Example: "  gerrit change view\n" +
 			"  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
@@ -239,10 +256,20 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if asJSON {
-				return output.JSON(cmd.OutOrStdout(), ch)
+			// A token means the user asked for the REST API: if it fails, say only that.
+			submit, err := st.submitStatus(cmd.Context(), ch)
+			if err != nil {
+				return err
 			}
-			return writeChange(cmd.OutOrStdout(), ch, allComments, st.deps.Location)
+			if submit != nil && submit.Mergeable != nil {
+				ch.Mergeable = submit.Mergeable
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				return output.JSON(out, ch)
+			}
+			color := st.deps.Color != nil && st.deps.Color(out)
+			return writeChange(out, ch, submit, allComments, color, st.deps.Location)
 		},
 	}
 	cmd.Flags().BoolVar(&allComments, "all-comments", false, "show every comment, not only the latest 5")
@@ -252,70 +279,213 @@ func newChangeViewCmd(st *state) *cobra.Command {
 
 const latestComments = 5
 
-func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Location) error {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d: %s\n\n", ch.Number, ch.Subject)
+// statusColors are the colours of the web UI's status chips (gerrit.Change.Statuses), as
+// ANSI text and background colours.
+var statusColors = map[string]output.Color{
+	"Merged":           "97;100",  // white on dark grey
+	"Abandoned":        "9;30;47", // struck through, black on light grey
+	"Merge Conflict":   "97;41",   // white on red
+	"Work in Progress": "97;43",   // white on yellow, which most terminals show as brown
+	"Active":           "30;103",  // black on bright yellow
+}
 
-	status := ch.Status
-	if ch.WIP {
-		status += " (work in progress)"
+// statusChips shows the change's statuses as the web UI's coloured chips when color is on,
+// and separated by commas otherwise.
+func statusChips(ch gerrit.Change, color bool) string {
+	statuses := ch.Statuses()
+	if !color {
+		return strings.Join(statuses, ", ")
 	}
-	fields := [][]string{
-		{"Status:", status},
-		{"Project:", ch.Project},
-		{"Branch:", ch.Branch},
+	chips := make([]string, len(statuses))
+	for i, s := range statuses {
+		chips[i] = output.Paint(true, statusColors[s], " "+s+" ")
 	}
-	if ch.Topic != "" {
-		fields = append(fields, []string{"Topic:", ch.Topic})
+	return strings.Join(chips, " ")
+}
+
+// submitStatus reads the change's submit requirements, trigger votes and mergeability from
+// the REST API; nil when no HTTP access token is set.
+func (st *state) submitStatus(ctx context.Context, ch gerrit.Change) (*gerrit.SubmitStatus, error) {
+	rest, err := st.rest(ctx, ch)
+	if err != nil || rest == nil {
+		return nil, err
 	}
-	if len(ch.Hashtags) > 0 {
-		fields = append(fields, []string{"Hashtags:", strings.Join(ch.Hashtags, ", ")})
+	status, err := gerrit.GetSubmitStatus(ctx, rest, ch.Number)
+	if err != nil {
+		return nil, err
 	}
-	fields = append(fields, []string{"Owner:", ch.Owner.Display()})
-	if ch.CreatedOn != 0 {
-		fields = append(fields, []string{"Created:", output.Time(ch.CreatedOn, loc)})
+	return &status, nil
+}
+
+// codeReview is the label whose vote the web UI shows next to the owner and reviewers.
+const codeReview = "Code-Review"
+
+// labelVoteChip is voteChip naming the label too, e.g. "Alice Example [Verified +1]", for
+// a line that shows several labels' votes.
+func labelVoteChip(v gerrit.Voter, label string, color bool) string {
+	c := output.Green
+	if v.Value < 0 {
+		c = output.Red
 	}
-	if ch.LastUpdated != 0 {
-		fields = append(fields, []string{"Updated:", output.Time(ch.LastUpdated, loc)})
+	return output.Paint(color, c, fmt.Sprintf("%s [%s %+d]", v.Account.Display(), label, v.Value))
+}
+
+// grey is the colour of an unsatisfied submit requirement's cross.
+const grey output.Color = "90"
+
+// requirementLine is a submit requirement as the web UI shows it: a green tick when it's
+// satisfied, a grey cross when it isn't (red when Gerrit couldn't evaluate it), its name,
+// and the votes on the labels it uses.
+func requirementLine(r gerrit.Requirement, votes map[string][]gerrit.Voter, color bool) (icon, name, chips string) {
+	name = r.Name
+	switch r.Status {
+	case "SATISFIED":
+		icon = output.Paint(color, output.Green, "✓")
+	case "OVERRIDDEN", "FORCED":
+		icon = output.Paint(color, output.Green, "✓")
+		name += " (" + strings.ToLower(r.Status) + ")"
+	case "ERROR":
+		icon = output.Paint(color, output.Red, "✗")
+		name += " (error)"
+	default:
+		icon = output.Paint(color, grey, "✗")
 	}
-	if ps := ch.CurrentPatchSet; ps != nil {
-		size := fmt.Sprintf("%d (+%d -%d)", ps.Number, ps.SizeInsertions, ps.SizeDeletions)
-		fields = append(fields, []string{"Patch set:", size})
-	}
-	if labels := labelSummary(ch.CurrentPatchSet); labels != "" {
-		fields = append(fields, []string{"Votes:", labels})
-	}
-	if deps := ch.DependsOn; len(deps) > 0 {
-		dep := fmt.Sprintf("%d, patch set %d", deps[0].Number, deps[0].PatchSet())
-		if !deps[0].IsCurrentPatchSet {
-			dep += " (not current: see gerrit change chain)"
+	var list []string
+	for _, l := range r.Labels {
+		for _, v := range votes[l] {
+			if len(r.Labels) > 1 {
+				list = append(list, labelVoteChip(v, l, color))
+			} else {
+				list = append(list, voteChip(v.Account, v.Value, color))
+			}
 		}
-		fields = append(fields, []string{"Depends on:", dep})
 	}
-	if len(ch.NeededBy) > 0 {
-		numbers := make([]string, len(ch.NeededBy))
-		for i, d := range ch.NeededBy {
-			numbers[i] = strconv.Itoa(d.Number)
+	return icon, name, strings.Join(list, ", ")
+}
+
+// writeSubmitStatus writes the web UI's Submit Requirements and Trigger Votes sections.
+func writeSubmitStatus(b *strings.Builder, s *gerrit.SubmitStatus, color bool) {
+	if len(s.Requirements) > 0 {
+		b.WriteString("\nSubmit Requirements:\n")
+		type row struct{ icon, name, chips string }
+		rows := make([]row, len(s.Requirements))
+		width := 0
+		for i, r := range s.Requirements {
+			icon, name, chips := requirementLine(r, s.Votes, color)
+			rows[i] = row{icon, name, chips}
+			width = max(width, len(name)+1)
 		}
-		fields = append(fields, []string{"Needed by:", strings.Join(numbers, ", ")})
-	}
-	if len(ch.AllReviewers) > 0 {
-		names := make([]string, len(ch.AllReviewers))
-		for i, r := range ch.AllReviewers {
-			names[i] = r.Display()
+		for _, r := range rows {
+			b.WriteString(strings.TrimRight(fmt.Sprintf("  %s %-*s %s", r.icon, width, r.name+":", r.chips), " ") + "\n")
 		}
-		fields = append(fields, []string{"Reviewers:", strings.Join(names, ", ")})
 	}
-	fields = append(fields,
-		[]string{"Change-Id:", ch.ID},
-		[]string{"URL:", ch.URL},
-	)
+	if len(s.Triggers) > 0 {
+		b.WriteString("\nTrigger Votes:\n")
+		width := 0
+		for _, l := range s.Triggers {
+			width = max(width, len(l)+1)
+		}
+		for _, l := range s.Triggers {
+			chips := make([]string, len(s.Votes[l]))
+			for i, v := range s.Votes[l] {
+				chips[i] = voteChip(v.Account, v.Value, color)
+			}
+			b.WriteString(strings.TrimRight(fmt.Sprintf("  %-*s %s", width, l+":", strings.Join(chips, ", ")), " ") + "\n")
+		}
+	}
+}
+
+// voteChip shows an account with its vote, e.g. "Alice Example [+1]", in green when the
+// vote is positive and red when it's negative, when color is on. Without a vote it's just
+// the name.
+func voteChip(a gerrit.Account, vote int, color bool) string {
+	if vote == 0 {
+		return a.Display()
+	}
+	c := output.Green
+	if vote < 0 {
+		c = output.Red
+	}
+	return output.Paint(color, c, fmt.Sprintf("%s [%+d]", a.Display(), vote))
+}
+
+// writeFields writes name and value pairs indented, values lined up, leaving out empty ones.
+func writeFields(b *strings.Builder, fields [][2]string) {
 	width := 0
 	for _, f := range fields {
-		width = max(width, len(f[0]))
+		if f[1] != "" {
+			width = max(width, len(f[0])+1)
+		}
 	}
 	for _, f := range fields {
-		fmt.Fprintf(&b, "%-*s %s\n", width, f[0], f[1])
+		if f[1] != "" {
+			fmt.Fprintf(b, "  %-*s %s\n", width, f[0]+":", f[1])
+		}
+	}
+}
+
+// writeChange writes a change in the order of the web UI's change page: its details, the
+// submit requirements and trigger votes (from submit; without it every vote by label), then
+// the commit message, files and comments.
+func writeChange(
+	w io.Writer, ch gerrit.Change, submit *gerrit.SubmitStatus, allComments, color bool, loc *time.Location,
+) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s:\n", ch.Subject)
+
+	ps := ch.CurrentPatchSet
+	fields := [][2]string{
+		{"Status", statusChips(ch, color)},
+		{"Change", strconv.Itoa(ch.Number)},
+		{"Change-Id", ch.ID},
+		{"URL", ch.URL},
+	}
+	if ps != nil {
+		fields = append(fields,
+			[2]string{"Refspec", ps.Ref},
+			[2]string{"Patch set", strconv.Itoa(ps.Number)},
+			[2]string{"Commit", ps.Revision},
+		)
+	}
+	fields = append(fields, [2]string{"Repo", ch.Project}, [2]string{"Branch", ch.Branch})
+	if ps != nil {
+		parent := "Parent"
+		if len(ps.Parents) > 1 {
+			parent = "Parents"
+		}
+		fields = append(fields, [2]string{parent, strings.Join(ps.Parents, ", ")})
+	}
+	fields = append(fields,
+		[2]string{"Topic", ch.Topic},
+		[2]string{"Hashtags", strings.Join(ch.Hashtags, ", ")},
+		[2]string{"Created", output.Time(ch.CreatedOn, loc)},
+		[2]string{"Updated", output.Time(ch.LastUpdated, loc)},
+		[2]string{"Owner", voteChip(ch.Owner, ps.Vote(codeReview, ch.Owner), color)},
+	)
+	var reviewers []string
+	for _, r := range ch.AllReviewers {
+		if !r.Same(ch.Owner) {
+			reviewers = append(reviewers, voteChip(r, ps.Vote(codeReview, r), color))
+		}
+	}
+	fields = append(fields, [2]string{"Reviewers", strings.Join(reviewers, ", ")})
+	writeFields(&b, fields)
+
+	if submit != nil {
+		writeSubmitStatus(&b, submit, color)
+	} else if ps != nil {
+		if labels := ps.Voters(); len(labels) > 0 {
+			b.WriteString("\nVotes:\n")
+			votes := make([][2]string, len(labels))
+			for i, l := range labels {
+				chips := make([]string, len(l.Voters))
+				for j, v := range l.Voters {
+					chips[j] = voteChip(v.Account, v.Value, color)
+				}
+				votes[i] = [2]string{l.Label, strings.Join(chips, ", ")}
+			}
+			writeFields(&b, votes)
+		}
 	}
 
 	if msg := strings.TrimSpace(ch.CommitMessage); msg != "" {
@@ -356,28 +526,6 @@ func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Loca
 
 	_, err := io.WriteString(w, b.String())
 	return err
-}
-
-// labelSummary lists the non-zero votes on the patch set, e.g.
-// "Code-Review +2 (Alice), Verified +1 (CI)".
-func labelSummary(ps *gerrit.PatchSet) string {
-	if ps == nil {
-		return ""
-	}
-	var votes []string
-	for _, a := range ps.Approvals {
-		v, err := strconv.Atoi(a.Value)
-		if err != nil || v == 0 {
-			continue
-		}
-		value := a.Value
-		if v > 0 {
-			value = "+" + strconv.Itoa(v)
-		}
-		votes = append(votes, fmt.Sprintf("%s %s (%s)", a.Type, value, a.By.Display()))
-	}
-	slices.Sort(votes)
-	return strings.Join(votes, ", ")
 }
 
 func fileTypeLetter(t string) string {

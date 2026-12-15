@@ -75,9 +75,55 @@ settings in use and where each came from.
 | `--user` | `GERRIT_USER`        | your ssh config                                                            |
 | —        | `GERRIT_SSH_COMMAND` | `ssh`; run by `sh`, so it can hold options (`ssh -F ~/.ssh/gerrit_config`) |
 
+The settings for the REST API are under [HTTP access token](#http-access-token-optional).
+
 ssh never prompts (`BatchMode=yes`): keys need to be in your agent or have no passphrase, and
 the server's host key must already be known. When ssh fails for a common reason, `gerrit` says
 what went wrong and what to do.
+
+### HTTP access token (optional)
+
+Everything works over ssh. Some things only Gerrit's REST API shows, so with an HTTP access
+token `gerrit` also reads that, and commands show more of what the web UI does; each
+command's `--help` says what it adds. Without a token those commands show what ssh can tell
+them. With one set, a command that needs the REST API stops with the error when it can't use
+it, so a wrong token or username doesn't go unnoticed.
+
+To get a token, open **Settings → HTTP Credentials** in the web UI, enter an ID to recognise it
+by (e.g. `gerrit-cli`), optionally an expiration date, click **Generate** and copy the token
+it shows. (Older Gerrit versions show a single HTTP password there instead; that works too.)
+The **Username** on that page is your `http_user`; the ID is only a label for the token.
+
+| Config file          | Environment                 | Default                                                 |
+| -------------------- | --------------------------- | ------------------------------------------------------- |
+| `http_token_command` | `GERRIT_HTTP_TOKEN_COMMAND` | none; a command that prints the token, run by `sh`      |
+| `http_token`         | `GERRIT_HTTP_TOKEN`         | none; the token itself, which wins over the command     |
+| `http_user`          | `GERRIT_HTTP_USER`          | `user`; needed when only your ssh config sets that      |
+| `http_url`           | `GERRIT_HTTP_URL`           | the root of the server's change URLs                    |
+
+Without either token setting the REST API isn't used.
+
+**Keep the token out of plain-text files.** It acts as you on the server, so treat it like a
+password. The recommended way is your desktop keyring (`secret-tool`, from libsecret, works
+with GNOME Keyring and KWallet), with `http_token_command` fetching the token when a command
+needs it, and only then:
+
+```sh
+secret-tool store --label='gerrit-cli' service gerrit-cli user alice   # paste the token when asked
+```
+
+```yaml
+http_token_command: secret-tool lookup service gerrit-cli user alice
+```
+
+Any command that prints the token works, e.g. `pass show gerrit-cli` or
+`op read op://Private/gerrit-cli/token`. It runs with your terminal, so it can ask for a
+passphrase, and an error from it stops the command that needed the token. If you do put
+`http_token` in the config file, only you may be able to read it: like ssh with a private key,
+`gerrit` refuses the file otherwise and says to run `chmod 600` on it (`gerrit config init`
+creates it that way).
+Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
+you no longer use it. `gerrit config show` only ever says whether a token is set.
 
 ## Usage
 
@@ -116,6 +162,14 @@ work at the top level. Every command has examples in `--help`, and the full refe
   Abandoned) and its votes, positive in green and negative in red (`NO_COLOR` turns colour
   off). `--table` gives one line per change; scripts should use
   `--json`.
+- **`change view`** follows the web UI's change page: the status in its colours (Merged,
+  Abandoned, Merge Conflict, Work in Progress or Active), the change's details with each
+  person's Code-Review vote next to their name, every vote by label, then the commit
+  message, files and comments. With an [HTTP access token](#http-access-token-optional),
+  Submit Requirements and Trigger Votes take the place of the plain votes, and Merge Conflict
+  always shows; without one Merge Conflict needs a server that computes mergeability
+  (`change.mergeabilityComputationBehavior`, off by default). `change conflicts` checks
+  with git instead.
 - **Search operators** such as `is:wip` or `owner:alice` work as `change list` arguments, and
   replace what the flags would default to: `status:merged` instead of open changes,
   `project:` instead of the clone's.

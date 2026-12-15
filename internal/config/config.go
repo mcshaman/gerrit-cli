@@ -23,6 +23,19 @@ type Settings struct {
 	User string `yaml:"user,omitempty"`
 	// SSHCommand replaces "ssh", e.g. "ssh -F ~/.ssh/gerrit_config".
 	SSHCommand string `yaml:"ssh_command,omitempty"`
+	// HTTPURL is the server's web address for its REST API, e.g. https://review.example.com/;
+	// empty means the root of the server's change URLs.
+	HTTPURL string `yaml:"http_url,omitempty"`
+	// HTTPUser is the account HTTPToken belongs to; empty means User.
+	HTTPUser string `yaml:"http_user,omitempty"`
+	// HTTPToken is an HTTP access token for the REST API, from Settings → HTTP Credentials
+	// (an HTTP password on older Gerrit). What only the REST API shows, such as submit
+	// requirements, needs it.
+	HTTPToken string `yaml:"http_token,omitempty"`
+	// HTTPTokenCommand prints the HTTP access token, e.g. "secret-tool lookup service
+	// gerrit-cli", so the token needn't be stored in this file. HTTPToken wins when both
+	// are set.
+	HTTPTokenCommand string `yaml:"http_token_command,omitempty"`
 }
 
 // DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise
@@ -56,7 +69,27 @@ func Load(path string) (s Settings, found bool, err error) {
 	if s.Port < 0 || s.Port > 65535 {
 		return Settings{}, true, fmt.Errorf("read config %s: port %d is not a port number", path, s.Port)
 	}
+	if err := checkPrivate(path, s); err != nil {
+		return Settings{}, true, err
+	}
 	return s, true, nil
+}
+
+// checkPrivate refuses a config file holding http_token that other users can read or write,
+// as ssh refuses such a private key: the token acts as the user on the server.
+func checkPrivate(path string, s Settings) error {
+	if s.HTTPToken == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	if mode := info.Mode().Perm(); mode&0o077 != 0 {
+		return fmt.Errorf("config file %s holds http_token, but other users can read it (mode %04o): "+
+			"run `chmod 600 %s`, or keep the token in a keyring with http_token_command", path, mode, path)
+	}
+	return nil
 }
 
 // Save writes s to path, creating the directory. It refuses to replace an existing file

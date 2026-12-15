@@ -1,0 +1,53 @@
+Add a progress bar:
+  Status:    Active
+  Change:    1
+  Change-Id: I0000000000000000000000000000000000000006
+  URL:       https://review.example.com/c/demo/+/1
+  Refspec:   refs/changes/01/1/2
+  Patch set: 2
+  Commit:    0000000000000000000000000000000000000007
+  Repo:      demo
+  Branch:    main
+  Parent:    0000000000000000000000000000000000000008
+  Topic:     progress
+  Hashtags:  ux
+  Created:   2025-12-05 02:00
+  Updated:   2025-12-05 02:00
+  Owner:     Administrator [+1]
+  Reviewers: Bob Example, Alice Example
+
+Submit Requirements:
+  ✗ Code-Review: Administrator [+1]
+
+Trigger Votes:
+  Trigger-Build: Administrator [+1]
+
+Commit message:
+    Add a progress bar
+
+    Change-Id: I0000000000000000000000000000000000000006
+
+Files (2):
+  A README.md (+3 -0)
+  A src/progress/bar.go (+7 -0)
+
+Comments (7):
+  (2 earlier comments hidden; use --all-comments)
+  2025-12-05 02:00  Administrator
+    Hashtag added: ux
+  2025-12-05 02:00  Administrator
+    Patch Set 2: Code-Review+1
+
+    Looks good.
+
+    One nit: name the type ProgressBar?
+  2025-12-05 02:00  Administrator
+    Patch Set 2:
+
+    Could the bar show a percentage too?
+  2025-12-05 02:00  Administrator
+    Patch Set 2:
+
+    Done in the next patch set.
+  2025-12-05 02:00  Administrator
+    Patch Set 2: Trigger-Build+1

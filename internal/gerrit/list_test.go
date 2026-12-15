@@ -2,6 +2,7 @@ package gerrit_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -77,5 +78,62 @@ func TestPatchSetVotes(t *testing.T) {
 		return a.Label == b.Label && slices.Equal(a.Values, b.Values)
 	}) {
 		t.Fatalf("Votes() = %+v, want %+v", got, want)
+	}
+}
+
+func TestVoters(t *testing.T) {
+	alice := gerrit.Account{Name: "Alice", Username: "alice"}
+	bob := gerrit.Account{Name: "Bob", Email: "bob@example.com"}
+	ps := &gerrit.PatchSet{Approvals: []gerrit.Approval{
+		{Type: "Verified", Value: "1", By: bob},
+		{Type: "Code-Review", Value: "-1", By: alice},
+		{Type: "Code-Review", Value: "2", By: bob},
+		{Type: "Code-Review", Value: "0", By: gerrit.Account{Username: "carol"}},
+		{Type: "SUBM", Value: "1", By: alice},
+	}}
+	got := ps.Voters()
+	want := []gerrit.LabelVoters{
+		{Label: "Code-Review", Voters: []gerrit.Voter{{Account: bob, Value: 2}, {Account: alice, Value: -1}}},
+		{Label: "Verified", Voters: []gerrit.Voter{{Account: bob, Value: 1}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Voters() = %+v, want %+v", got, want)
+	}
+	for _, tt := range []struct {
+		label   string
+		account gerrit.Account
+		want    int
+	}{
+		{"Code-Review", gerrit.Account{Username: "alice"}, -1},
+		{"Code-Review", gerrit.Account{Email: "bob@example.com"}, 2},
+		{"Verified", alice, 0},
+		{"Code-Review", gerrit.Account{Username: "carol"}, 0},
+	} {
+		if got := ps.Vote(tt.label, tt.account); got != tt.want {
+			t.Errorf("Vote(%s, %+v) = %d, want %d", tt.label, tt.account, got, tt.want)
+		}
+	}
+	var none *gerrit.PatchSet
+	if got := none.Vote("Code-Review", alice); got != 0 {
+		t.Errorf("Vote on no patch set = %d, want 0", got)
+	}
+}
+
+func TestAccountSame(t *testing.T) {
+	tests := []struct {
+		a, b gerrit.Account
+		want bool
+	}{
+		{gerrit.Account{Username: "a", Name: "A"}, gerrit.Account{Username: "a", Name: "Other"}, true},
+		{gerrit.Account{Username: "a"}, gerrit.Account{Username: "b"}, false},
+		{gerrit.Account{Username: "a", Email: "x@example.com"}, gerrit.Account{Email: "x@example.com"}, false},
+		{gerrit.Account{Email: "x@example.com"}, gerrit.Account{Email: "x@example.com", Name: "X"}, true},
+		{gerrit.Account{Name: "X"}, gerrit.Account{Name: "X"}, true},
+		{gerrit.Account{Name: "X"}, gerrit.Account{Name: "Y"}, false},
+	}
+	for _, tt := range tests {
+		if got := tt.a.Same(tt.b); got != tt.want {
+			t.Errorf("%+v.Same(%+v) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
 	}
 }
