@@ -76,7 +76,7 @@ func TestChangeListAndView(t *testing.T) {
 		t.Fatalf("demo changes = %+v, want 2", changes)
 	}
 	out := gerrit(t, "change", "view", "1")
-	for _, want := range []string{"1: Add a progress bar", "Status:    Active\n", "Topic:     progress", "Project:   demo"} {
+	for _, want := range []string{"Add a progress bar:\n", "  Status:    Active\n", "  Topic:     progress\n", "  Repo:      demo\n", "  Owner:     Administrator [+1]\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("change view 1 = %q, want it to contain %q", out, want)
 		}

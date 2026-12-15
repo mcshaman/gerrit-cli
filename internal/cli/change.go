@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,6 +223,11 @@ func newChangeViewCmd(st *state) *cobra.Command {
 		Short: "Show a change: status, votes, reviewers, files and comments",
 		Long: "Shows a change's status, votes, reviewers, files and comments; without a change,\n" +
 			"the one HEAD belongs to (the Change-Id in its commit message).\n\n" +
+			"It follows the web UI's change page: the subject, then the change's details, with\n" +
+			"the owner's and each reviewer's Code-Review vote next to their name, positive in\n" +
+			"green and negative in red; every vote on the current patch set by label; then the\n" +
+			"commit message, files and latest comments. `gerrit change chain` shows the\n" +
+			"changes it depends on and those that depend on it.\n\n" +
 			"The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck\n" +
 			"through) for a closed change; for an open one Merge Conflict (red) and Work in\n" +
 			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict shows only\n" +
@@ -284,66 +288,95 @@ func statusChips(ch gerrit.Change, color bool) string {
 	return strings.Join(chips, " ")
 }
 
-func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *time.Location) error {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d: %s\n\n", ch.Number, ch.Subject)
+// codeReview is the label whose vote the web UI shows next to the owner and reviewers.
+const codeReview = "Code-Review"
 
-	fields := [][]string{
-		{"Status:", statusChips(ch, color)},
-		{"Project:", ch.Project},
-		{"Branch:", ch.Branch},
+// voteChip shows an account with its vote, e.g. "Alice Example [+1]", in green when the
+// vote is positive and red when it's negative, when color is on. Without a vote it's just
+// the name.
+func voteChip(a gerrit.Account, vote int, color bool) string {
+	if vote == 0 {
+		return a.Display()
 	}
-	if ch.Topic != "" {
-		fields = append(fields, []string{"Topic:", ch.Topic})
+	c := output.Green
+	if vote < 0 {
+		c = output.Red
 	}
-	if len(ch.Hashtags) > 0 {
-		fields = append(fields, []string{"Hashtags:", strings.Join(ch.Hashtags, ", ")})
-	}
-	fields = append(fields, []string{"Owner:", ch.Owner.Display()})
-	if ch.CreatedOn != 0 {
-		fields = append(fields, []string{"Created:", output.Time(ch.CreatedOn, loc)})
-	}
-	if ch.LastUpdated != 0 {
-		fields = append(fields, []string{"Updated:", output.Time(ch.LastUpdated, loc)})
-	}
-	if ps := ch.CurrentPatchSet; ps != nil {
-		size := fmt.Sprintf("%d (+%d -%d)", ps.Number, ps.SizeInsertions, ps.SizeDeletions)
-		fields = append(fields, []string{"Patch set:", size})
-	}
-	if labels := labelSummary(ch.CurrentPatchSet); labels != "" {
-		fields = append(fields, []string{"Votes:", labels})
-	}
-	if deps := ch.DependsOn; len(deps) > 0 {
-		dep := fmt.Sprintf("%d, patch set %d", deps[0].Number, deps[0].PatchSet())
-		if !deps[0].IsCurrentPatchSet {
-			dep += " (not current: see gerrit change chain)"
-		}
-		fields = append(fields, []string{"Depends on:", dep})
-	}
-	if len(ch.NeededBy) > 0 {
-		numbers := make([]string, len(ch.NeededBy))
-		for i, d := range ch.NeededBy {
-			numbers[i] = strconv.Itoa(d.Number)
-		}
-		fields = append(fields, []string{"Needed by:", strings.Join(numbers, ", ")})
-	}
-	if len(ch.AllReviewers) > 0 {
-		names := make([]string, len(ch.AllReviewers))
-		for i, r := range ch.AllReviewers {
-			names[i] = r.Display()
-		}
-		fields = append(fields, []string{"Reviewers:", strings.Join(names, ", ")})
-	}
-	fields = append(fields,
-		[]string{"Change-Id:", ch.ID},
-		[]string{"URL:", ch.URL},
-	)
+	return output.Paint(color, c, fmt.Sprintf("%s [%+d]", a.Display(), vote))
+}
+
+// writeFields writes name and value pairs indented, values lined up, leaving out empty ones.
+func writeFields(b *strings.Builder, fields [][2]string) {
 	width := 0
 	for _, f := range fields {
-		width = max(width, len(f[0]))
+		if f[1] != "" {
+			width = max(width, len(f[0])+1)
+		}
 	}
 	for _, f := range fields {
-		fmt.Fprintf(&b, "%-*s %s\n", width, f[0], f[1])
+		if f[1] != "" {
+			fmt.Fprintf(b, "  %-*s %s\n", width, f[0]+":", f[1])
+		}
+	}
+}
+
+// writeChange writes a change in the order of the web UI's change page: its details, the
+// votes, then the commit message, files and comments.
+func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *time.Location) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s:\n", ch.Subject)
+
+	ps := ch.CurrentPatchSet
+	fields := [][2]string{
+		{"Status", statusChips(ch, color)},
+		{"Change", strconv.Itoa(ch.Number)},
+		{"Change-Id", ch.ID},
+		{"URL", ch.URL},
+	}
+	if ps != nil {
+		fields = append(fields,
+			[2]string{"Refspec", ps.Ref},
+			[2]string{"Patch set", strconv.Itoa(ps.Number)},
+			[2]string{"Commit", ps.Revision},
+		)
+	}
+	fields = append(fields, [2]string{"Repo", ch.Project}, [2]string{"Branch", ch.Branch})
+	if ps != nil {
+		parent := "Parent"
+		if len(ps.Parents) > 1 {
+			parent = "Parents"
+		}
+		fields = append(fields, [2]string{parent, strings.Join(ps.Parents, ", ")})
+	}
+	fields = append(fields,
+		[2]string{"Topic", ch.Topic},
+		[2]string{"Hashtags", strings.Join(ch.Hashtags, ", ")},
+		[2]string{"Created", output.Time(ch.CreatedOn, loc)},
+		[2]string{"Updated", output.Time(ch.LastUpdated, loc)},
+		[2]string{"Owner", voteChip(ch.Owner, ps.Vote(codeReview, ch.Owner), color)},
+	)
+	var reviewers []string
+	for _, r := range ch.AllReviewers {
+		if !r.Same(ch.Owner) {
+			reviewers = append(reviewers, voteChip(r, ps.Vote(codeReview, r), color))
+		}
+	}
+	fields = append(fields, [2]string{"Reviewers", strings.Join(reviewers, ", ")})
+	writeFields(&b, fields)
+
+	if ps != nil {
+		if labels := ps.Voters(); len(labels) > 0 {
+			b.WriteString("\nVotes:\n")
+			votes := make([][2]string, len(labels))
+			for i, l := range labels {
+				chips := make([]string, len(l.Voters))
+				for j, v := range l.Voters {
+					chips[j] = voteChip(v.Account, v.Value, color)
+				}
+				votes[i] = [2]string{l.Label, strings.Join(chips, ", ")}
+			}
+			writeFields(&b, votes)
+		}
 	}
 
 	if msg := strings.TrimSpace(ch.CommitMessage); msg != "" {
@@ -384,28 +417,6 @@ func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *ti
 
 	_, err := io.WriteString(w, b.String())
 	return err
-}
-
-// labelSummary lists the non-zero votes on the patch set, e.g.
-// "Code-Review +2 (Alice), Verified +1 (CI)".
-func labelSummary(ps *gerrit.PatchSet) string {
-	if ps == nil {
-		return ""
-	}
-	var votes []string
-	for _, a := range ps.Approvals {
-		v, err := strconv.Atoi(a.Value)
-		if err != nil || v == 0 {
-			continue
-		}
-		value := a.Value
-		if v > 0 {
-			value = "+" + strconv.Itoa(v)
-		}
-		votes = append(votes, fmt.Sprintf("%s %s (%s)", a.Type, value, a.By.Display()))
-	}
-	slices.Sort(votes)
-	return strings.Join(votes, ", ")
 }
 
 func fileTypeLetter(t string) string {

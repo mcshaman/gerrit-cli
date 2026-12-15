@@ -1,18 +1,23 @@
-1: Add a progress bar
+Add a progress bar:
+  Status:    Active
+  Change:    1
+  Change-Id: I0000000000000000000000000000000000000006
+  URL:       https://review.example.com/c/demo/+/1
+  Refspec:   refs/changes/01/1/2
+  Patch set: 2
+  Commit:    0000000000000000000000000000000000000007
+  Repo:      demo
+  Branch:    main
+  Parent:    0000000000000000000000000000000000000008
+  Topic:     progress
+  Hashtags:  ux
+  Created:   2025-12-05 02:00
+  Updated:   2025-12-05 02:00
+  Owner:     Administrator [+1]
+  Reviewers: Bob Example, Alice Example
 
-Status:    Active
-Project:   demo
-Branch:    main
-Topic:     progress
-Hashtags:  ux
-Owner:     Administrator
-Created:   2025-12-05 02:00
-Updated:   2025-12-05 02:00
-Patch set: 2 (+10 -0)
-Votes:     Code-Review +1 (Administrator)
-Reviewers: Administrator, Bob Example, Alice Example
-Change-Id: I0000000000000000000000000000000000000006
-URL:       https://review.example.com/c/demo/+/1
+Votes:
+  Code-Review: Administrator [+1]
 
 Commit message:
     Add a progress bar

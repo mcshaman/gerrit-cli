@@ -206,6 +206,30 @@ func TestChangeViewMergeableError(t *testing.T) {
 	}
 }
 
+// TestChangeViewVoteChips covers votes next to the owner and reviewers, in colour, and a
+// merge commit's parents. The reply is hand-written.
+func TestChangeViewVoteChips(t *testing.T) {
+	e := newEnv(t)
+	e.color = true
+	e.replyView(t, "6", `{"project":"demo","branch":"main","id":"I66","number":6,"subject":"Merge stable","owner":{"name":"Bill Smith","username":"bill"},"status":"NEW","open":true,`+
+		`"allReviewers":[{"name":"Bill Smith","username":"bill"},{"name":"Carol Example","username":"carol"},{"name":"Dave Example","username":"dave"},{"name":"Erin Example","username":"erin"}],`+
+		`"currentPatchSet":{"number":1,"parents":["aaa","bbb"],"approvals":[{"type":"Code-Review","value":"1","by":{"name":"Bill Smith","username":"bill"}},`+
+		`{"type":"Code-Review","value":"-1","by":{"name":"Carol Example","username":"carol"}},{"type":"Verified","value":"1","by":{"name":"Dave Example","username":"dave"}}]}}`,
+		`{"type":"stats","rowCount":1}`)
+	res := e.mustRun(t, "", "change", "view", "6", "--host", "review.example.com")
+	for _, want := range []string{
+		"  Parents:   aaa, bbb\n",
+		"  Owner:     \x1b[32mBill Smith [+1]\x1b[0m\n",
+		// The owner isn't listed again; only Code-Review votes show next to names.
+		"  Reviewers: \x1b[31mCarol Example [-1]\x1b[0m, Dave Example, Erin Example\n",
+		"Votes:\n  Code-Review: \x1b[32mBill Smith [+1]\x1b[0m, \x1b[31mCarol Example [-1]\x1b[0m\n  Verified:    \x1b[32mDave Example [+1]\x1b[0m\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+}
+
 func TestChangeViewNotFound(t *testing.T) {
 	e := newEnv(t)
 	e.fake.Reply(`{"type":"stats","rowCount":0}`, append(detailArgs, "change:999")...)

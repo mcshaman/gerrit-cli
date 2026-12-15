@@ -210,7 +210,7 @@ func TestCheckoutAndPushNewPatchSet(t *testing.T) {
 	}
 
 	// Without a change, the commands use the one HEAD belongs to, by its Change-Id.
-	if out := gerrit(t, "change", "view"); !strings.HasPrefix(out, number+": Check me out") {
+	if out := gerrit(t, "change", "view"); !strings.HasPrefix(out, "Check me out:\n") || !strings.Contains(out, "  Change:    "+number+"\n") {
 		t.Fatalf("change view without a change = %q, want change %s", out, number)
 	}
 	if out := gerrit(t, "open", "--print"); !strings.Contains(out, "/c/sandbox/+/"+number) {

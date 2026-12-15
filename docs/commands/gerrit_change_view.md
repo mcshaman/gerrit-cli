@@ -7,6 +7,12 @@ Show a change: status, votes, reviewers, files and comments
 Shows a change's status, votes, reviewers, files and comments; without a change,
 the one HEAD belongs to (the Change-Id in its commit message).
 
+It follows the web UI's change page: the subject, then the change's details, with
+the owner's and each reviewer's Code-Review vote next to their name, positive in
+green and negative in red; every vote on the current patch set by label; then the
+commit message, files and latest comments. `gerrit change chain` shows the
+changes it depends on and those that depend on it.
+
 The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck
 through) for a closed change; for an open one Merge Conflict (red) and Work in
 Progress (brown), as they apply, or else Active (yellow). Merge Conflict shows only

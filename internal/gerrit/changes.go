@@ -35,6 +35,18 @@ func (a Account) Display() string {
 	}
 }
 
+// Same reports whether a and b are the same account: by username, else email, else name.
+func (a Account) Same(b Account) bool {
+	switch {
+	case a.Username != "" || b.Username != "":
+		return a.Username == b.Username
+	case a.Email != "" || b.Email != "":
+		return a.Email == b.Email
+	default:
+		return a.Name == b.Name
+	}
+}
+
 // Approval is a vote on a label.
 type Approval struct {
 	Type      string  `json:"type"`
@@ -59,6 +71,7 @@ type PatchSet struct {
 	Uploader       Account      `json:"uploader"`
 	Author         Account      `json:"author"`
 	CreatedOn      int64        `json:"createdOn"`
+	Parents        []string     `json:"parents,omitempty"`
 	Kind           string       `json:"kind,omitempty"`
 	Approvals      []Approval   `json:"approvals,omitempty"`
 	Files          []FileChange `json:"files,omitempty"`

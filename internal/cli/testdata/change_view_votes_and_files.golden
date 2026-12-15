@@ -1,13 +1,16 @@
-3: Rework the bar
+Rework the bar:
+  Status:    Active
+  Change:    3
+  Change-Id: I33
+  URL:       https://review.example.com/c/demo/+/3
+  Patch set: 4
+  Repo:      demo
+  Branch:    main
+  Owner:     bob
 
-Status:    Active
-Project:   demo
-Branch:    main
-Owner:     bob
-Patch set: 4 (+5 -9)
-Votes:     Code-Review +2 (Carol Example), Verified -1 (CI Bot)
-Change-Id: I33
-URL:       https://review.example.com/c/demo/+/3
+Votes:
+  Verified:    CI Bot [-1]
+  Code-Review: Carol Example [+2]
 
 Files (6):
   M a.go (+3 -2)
