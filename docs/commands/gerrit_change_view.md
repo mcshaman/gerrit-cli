@@ -13,7 +13,7 @@ green and negative in red; every vote on the current patch set by label; then th
 commit message, files and latest comments. `gerrit change chain` shows the
 changes it depends on and those that depend on it.
 
-With an HTTP access token (http_token, see `gerrit config show`), it reads Gerrit's
+With an HTTP access token (see `gerrit --help`), it reads Gerrit's
 REST API too and shows, in place of the votes, the web UI's Submit Requirements (a
 green tick or grey cross each, with the votes on the labels it uses) and Trigger
 Votes (labels no requirement uses, which start automation such as builds). If

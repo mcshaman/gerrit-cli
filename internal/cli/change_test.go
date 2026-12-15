@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
 )
 
 var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--"}
@@ -334,6 +336,72 @@ func TestChangeViewSubmitRequirementsFail(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestChangeViewTokenCommand(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "http_user: alice\nhttp_token_command: secret-tool lookup service gerrit-cli\n")
+	e.tokenOut = "from-the-keyring\n"
+	e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
+	e.fake.ReplyREST(`{"status":"MERGED"}`, restChange1)
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	if want := []string{"secret-tool lookup service gerrit-cli"}; !slices.Equal(e.tokenRuns, want) {
+		t.Errorf("token commands run = %q, want %q", e.tokenRuns, want)
+	}
+	if want := []string{"https://review.example.com/", "alice", "from-the-keyring"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q (the output without its newline)", e.rest, want)
+	}
+
+	// http_token wins, and the command doesn't run.
+	e.tokenRuns, e.rest = nil, nil
+	t.Setenv("GERRIT_HTTP_TOKEN", "t0ken")
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	if len(e.tokenRuns) != 0 || !slices.Equal(e.rest, []string{"https://review.example.com/", "alice", "t0ken"}) {
+		t.Errorf("with http_token: token commands %q, REST client %q; want t0ken and no command", e.tokenRuns, e.rest)
+	}
+
+	// Commands that don't use the REST API don't run it.
+	e.tokenRuns = nil
+	t.Setenv("GERRIT_HTTP_TOKEN", "")
+	e.replyList(t, "status:open", "limit:25")
+	e.mustRun(t, "", "change", "list", "--host", "review.example.com")
+	if len(e.tokenRuns) != 0 {
+		t.Errorf("change list ran %q, want no token command", e.tokenRuns)
+	}
+}
+
+func TestChangeViewTokenCommandFails(t *testing.T) {
+	tests := map[string]struct {
+		out  string
+		err  error
+		want string
+	}{
+		"fails":          {"", errors.New("exit status 1"), "get the HTTP access token: http_token_command failed: exit status 1"},
+		"prints nothing": {" \n", nil, "http_token_command printed nothing"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			t.Setenv("GERRIT_HTTP_USER", "alice")
+			t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "pass show gerrit-cli")
+			e.tokenOut, e.tokenErr = tt.out, tt.err
+			e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
+			res := e.run(t, "change", "view", "1", "--host", "review.example.com")
+			if res.err == nil || !strings.Contains(res.err.Error(), tt.want) || res.stdout != "" {
+				t.Fatalf("change view: error %v, stdout %q; want only an error containing %q", res.err, res.stdout, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunTokenCommand(t *testing.T) {
+	run := cli.DefaultDeps().RunTokenCommand
+	if out, err := run(t.Context(), "printf '%s\\n' tok | tr t T"); err != nil || out != "Tok\n" {
+		t.Errorf("run(pipe) = %q, %v; want \"Tok\\n\"", out, err)
+	}
+	if _, err := run(t.Context(), "exit 3"); err == nil {
+		t.Error("run(exit 3) error = nil")
 	}
 }
 

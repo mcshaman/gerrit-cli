@@ -94,27 +94,32 @@ by (e.g. `gerrit-cli`), optionally an expiration date, click **Generate** and co
 it shows. (Older Gerrit versions show a single HTTP password there instead; that works too.)
 The **Username** on that page is your `http_user`; the ID is only a label for the token.
 
-| Config file  | Environment         | Default                                              |
-| ------------ | ------------------- | ---------------------------------------------------- |
-| `http_token` | `GERRIT_HTTP_TOKEN` | none: the REST API isn't used                        |
-| `http_user`  | `GERRIT_HTTP_USER`  | `user`; needed when only your ssh config sets that   |
-| `http_url`   | `GERRIT_HTTP_URL`   | the root of the server's change URLs                 |
+| Config file          | Environment                 | Default                                                 |
+| -------------------- | --------------------------- | ------------------------------------------------------- |
+| `http_token_command` | `GERRIT_HTTP_TOKEN_COMMAND` | none; a command that prints the token, run by `sh`      |
+| `http_token`         | `GERRIT_HTTP_TOKEN`         | none; the token itself, which wins over the command     |
+| `http_user`          | `GERRIT_HTTP_USER`          | `user`; needed when only your ssh config sets that      |
+| `http_url`           | `GERRIT_HTTP_URL`           | the root of the server's change URLs                    |
+
+Without either token setting the REST API isn't used.
 
 **Keep the token out of plain-text files.** It acts as you on the server, so treat it like a
 password. The recommended way is your desktop keyring (`secret-tool`, from libsecret, works
-with GNOME Keyring and KWallet), handing the token to `gerrit` only when it runs:
+with GNOME Keyring and KWallet), with `http_token_command` fetching the token when a command
+needs it, and only then:
 
 ```sh
 secret-tool store --label='gerrit-cli' service gerrit-cli user alice   # paste the token when asked
-
-# in ~/.bashrc or ~/.zshrc: give the token to gerrit only, not to every program you run
-gerrit() {
-	GERRIT_HTTP_TOKEN="$(secret-tool lookup service gerrit-cli user alice)" command gerrit "$@"
-}
 ```
 
-On a machine without a keyring, `pass` works the same way (`pass show gerrit-cli`). If you do
-put `http_token` in the config file, make sure only you can read it
+```yaml
+http_token_command: secret-tool lookup service gerrit-cli user alice
+```
+
+Any command that prints the token works, e.g. `pass show gerrit-cli` or
+`op read op://Private/gerrit-cli/token`. It runs with your terminal, so it can ask for a
+passphrase, and an error from it stops the command that needed the token. If you do put
+`http_token` in the config file, make sure only you can read it
 (`chmod 600 ~/.config/gerrit-cli/config.yaml`; `gerrit config init` creates it that way).
 Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
 you no longer use it. `gerrit config show` only ever says whether a token is set.

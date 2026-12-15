@@ -115,12 +115,30 @@ func TestConfigShowHTTPSettings(t *testing.T) {
 		}
 	}
 	res = e.mustRun(t, "", "config", "show", "--json")
-	if !strings.Contains(res.stdout, `"httpTokenSet": true`) {
+	if !strings.Contains(res.stdout, `"httpTokenSet": true`) || !strings.Contains(res.stdout, `"httpTokenCommand": ""`) {
 		t.Errorf("config show --json = %q, want httpTokenSet true", res.stdout)
 	}
 	for _, out := range []string{got, res.stdout} {
 		if strings.Contains(out, "from-the") {
 			t.Fatalf("config show printed the token: %q", out)
 		}
+	}
+}
+
+func TestConfigShowTokenCommand(t *testing.T) {
+	e := newEnv(t)
+	t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "secret-tool lookup service gerrit-cli")
+	res := e.mustRun(t, "", "config", "show")
+	got := strings.Join(strings.Fields(res.stdout), " ")
+	for _, want := range []string{
+		"http_token (from http_token_command) not set",
+		"http_token_command secret-tool lookup service gerrit-cli env GERRIT_HTTP_TOKEN_COMMAND",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config show = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+	if len(e.tokenRuns) != 0 {
+		t.Errorf("config show ran %q, want no token command", e.tokenRuns)
 	}
 }

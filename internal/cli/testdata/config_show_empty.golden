@@ -1,10 +1,11 @@
-SETTING      VALUE                              SOURCE
-host         (not set)                          not set
-port         29418                              default
-user         (not set: ssh config decides)      not set
-ssh_command  ssh                                default
-http_url     (the server's change URLs decide)  default
-http_user    (user)                             default
-http_token   (not set: no REST API features)    not set
+SETTING             VALUE                              SOURCE
+host                (not set)                          not set
+port                29418                              default
+user                (not set: ssh config decides)      not set
+ssh_command         ssh                                default
+http_url            (the server's change URLs decide)  default
+http_user           (user)                             default
+http_token          (not set: no REST API features)    not set
+http_token_command  (not set)                          not set
 
 Config file: /home/alice/.config/gerrit-cli/config.yaml (not created yet: run `gerrit config init`)

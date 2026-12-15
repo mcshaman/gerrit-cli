@@ -37,14 +37,18 @@ type Options struct {
 	User       string
 	SSHCommand string // replaces "ssh"; empty means ssh from PATH
 	// HTTPURL, HTTPUser and HTTPToken reach the REST API; without a token it isn't used.
-	HTTPURL   string
-	HTTPUser  string
-	HTTPToken string
+	// HTTPTokenCommand prints the token when HTTPToken isn't set.
+	HTTPURL          string
+	HTTPUser         string
+	HTTPToken        string
+	HTTPTokenCommand string
 }
 
 // Deps holds what commands need from the outside world, so tests can replace it.
 type Deps struct {
 	NewClient func(Options) gerrit.Client
+	// RunTokenCommand runs http_token_command and returns what it prints.
+	RunTokenCommand func(ctx context.Context, command string) (string, error)
 	// NewREST connects to the REST API at url with user's access token.
 	NewREST    func(url, user, token string) gerrit.REST
 	ConfigPath func() (string, error)
@@ -70,14 +74,15 @@ func DefaultDeps() Deps {
 		NewREST: func(url, user, token string) gerrit.REST {
 			return &gerritrest.Client{URL: url, User: user, Token: token}
 		},
-		ConfigPath:   config.DefaultPath,
-		Git:          gitrepo.Local{},
-		OpenURL:      openURL,
-		Location:     time.Local,
-		CacheDir:     cache.DefaultDir,
-		Now:          time.Now,
-		StartRefresh: startDetached,
-		Color:        output.ColorTerminal,
+		RunTokenCommand: runTokenCommand,
+		ConfigPath:      config.DefaultPath,
+		Git:             gitrepo.Local{},
+		OpenURL:         openURL,
+		Location:        time.Local,
+		CacheDir:        cache.DefaultDir,
+		Now:             time.Now,
+		StartRefresh:    startDetached,
+		Color:           output.ColorTerminal,
 	}
 }
 
@@ -176,6 +181,10 @@ type state struct {
 	configPath  string
 	configFound bool
 	err         error // a config file or env problem, reported by commands that need settings
+	// The HTTP access token from http_token_command, once it has run.
+	tokenRun bool
+	token    string
+	tokenErr error
 }
 
 // NewRootCmd builds the full command tree.
@@ -188,8 +197,9 @@ func NewRootCmd(deps Deps) *cobra.Command {
 			"It connects with your own ssh setup (keys, agent, ~/.ssh/config), so anything\n" +
 			"that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from\n" +
 			"flags, then GERRIT_* environment variables, then the config file\n" +
-			"(see `gerrit config init`). With an HTTP access token (http_token in the config\n" +
-			"file, or GERRIT_HTTP_TOKEN) it also reads the REST API, for what SSH doesn't show.",
+			"(see `gerrit config init`). With an HTTP access token (http_token_command or\n" +
+			"http_token in the config file, or GERRIT_HTTP_TOKEN_COMMAND or GERRIT_HTTP_TOKEN)\n" +
+			"it also reads the REST API, for what SSH doesn't show.",
 		Example: "  gerrit config init --host review.example.com\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change view 12345\n" +
@@ -242,7 +252,7 @@ func NewRootCmd(deps Deps) *cobra.Command {
 func (st *state) resolve(cmd *cobra.Command) {
 	st.opts = Options{Port: DefaultPort}
 	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set", "ssh_command": "default",
-		"http_url": "default", "http_user": "default", "http_token": "not set",
+		"http_url": "default", "http_user": "default", "http_token": "not set", "http_token_command": "not set",
 	}
 	st.err = st.loadConfig()
 	if st.err == nil {
@@ -295,6 +305,9 @@ func (st *state) loadConfig() error {
 	if file.HTTPToken != "" {
 		st.opts.HTTPToken, st.sources["http_token"] = file.HTTPToken, fromConfigFile
 	}
+	if file.HTTPTokenCommand != "" {
+		st.opts.HTTPTokenCommand, st.sources["http_token_command"] = file.HTTPTokenCommand, fromConfigFile
+	}
 	return nil
 }
 
@@ -316,6 +329,9 @@ func (st *state) applyEnv() error {
 	}
 	if v, ok := os.LookupEnv("GERRIT_HTTP_TOKEN"); ok {
 		st.opts.HTTPToken, st.sources["http_token"] = v, "env GERRIT_HTTP_TOKEN"
+	}
+	if v, ok := os.LookupEnv("GERRIT_HTTP_TOKEN_COMMAND"); ok {
+		st.opts.HTTPTokenCommand, st.sources["http_token_command"] = v, "env GERRIT_HTTP_TOKEN_COMMAND"
 	}
 	if v, ok := os.LookupEnv("GERRIT_PORT"); ok {
 		port, err := strconv.Atoi(v)
@@ -340,9 +356,10 @@ func (st *state) client() (gerrit.Client, error) {
 
 // rest returns the REST API of the server ch is on, or nil when no HTTP access token is set.
 // Its address is http_url, or else the root of ch's URL (Gerrit's canonical web address).
-func (st *state) rest(ch gerrit.Change) (gerrit.REST, error) {
-	if st.opts.HTTPToken == "" {
-		return nil, nil
+func (st *state) rest(ctx context.Context, ch gerrit.Change) (gerrit.REST, error) {
+	token, err := st.httpToken(ctx)
+	if err != nil || token == "" {
+		return nil, err
 	}
 	url := st.opts.HTTPURL
 	if url == "" {
@@ -360,7 +377,40 @@ func (st *state) rest(ch gerrit.Change) (gerrit.REST, error) {
 		return nil, errors.New("http_token is set, but not the username it belongs to: " +
 			"set http_user to the Username under Settings → HTTP Credentials")
 	}
-	return st.deps.NewREST(url, user, st.opts.HTTPToken), nil
+	return st.deps.NewREST(url, user, token), nil
+}
+
+// httpToken returns the HTTP access token: http_token, or else what http_token_command
+// prints, run at most once; "" when neither is set.
+func (st *state) httpToken(ctx context.Context) (string, error) {
+	if st.opts.HTTPToken != "" || st.opts.HTTPTokenCommand == "" {
+		return st.opts.HTTPToken, nil
+	}
+	if st.tokenRun {
+		return st.token, st.tokenErr
+	}
+	st.tokenRun = true
+	out, err := st.deps.RunTokenCommand(ctx, st.opts.HTTPTokenCommand)
+	switch token := strings.TrimSpace(out); {
+	case err != nil:
+		st.tokenErr = fmt.Errorf("get the HTTP access token: http_token_command failed: %w", err)
+	case token == "":
+		st.tokenErr = errors.New("get the HTTP access token: http_token_command printed nothing: " +
+			"check that it prints the token (try running it yourself)")
+	default:
+		st.token = token
+	}
+	return st.token, st.tokenErr
+}
+
+// runTokenCommand runs command with sh, so it can hold options and pipes, and returns what it
+// prints. It gets the user's stdin and stderr, so it can ask for a passphrase or report a
+// locked keyring.
+func runTokenCommand(ctx context.Context, command string) (string, error) {
+	cmd := exec.CommandContext(ctx, "sh", "-c", command) //nolint:gosec // the user's own command
+	cmd.Stdin, cmd.Stderr = os.Stdin, os.Stderr
+	out, err := cmd.Output()
+	return string(out), err
 }
 
 // repoProject returns the Gerrit project of the git repository in the current directory, or

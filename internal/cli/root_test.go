@@ -33,6 +33,10 @@ type env struct {
 	refreshes  [][]string // background refreshes started, by their arguments
 	color      bool       // whether stdout takes colour
 	rest       []string   // the url, user and token of each REST client made
+	// tokenOut and tokenErr answer http_token_command; tokenRuns records each command run.
+	tokenOut  string
+	tokenErr  error
+	tokenRuns []string
 }
 
 type result struct {
@@ -45,7 +49,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	for _, name := range []string{
 		"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND",
-		"GERRIT_HTTP_URL", "GERRIT_HTTP_USER", "GERRIT_HTTP_TOKEN",
+		"GERRIT_HTTP_URL", "GERRIT_HTTP_USER", "GERRIT_HTTP_TOKEN", "GERRIT_HTTP_TOKEN_COMMAND",
 	} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
@@ -80,6 +84,10 @@ func (e *env) run(t *testing.T, args ...string) result {
 		NewREST: func(url, user, token string) gerrit.REST {
 			e.rest = append(e.rest, url, user, token)
 			return e.fake
+		},
+		RunTokenCommand: func(_ context.Context, command string) (string, error) {
+			e.tokenRuns = append(e.tokenRuns, command)
+			return e.tokenOut, e.tokenErr
 		},
 		ConfigPath: func() (string, error) { return e.configPath, nil },
 		Git:        e.git,

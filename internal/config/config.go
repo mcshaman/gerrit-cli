@@ -32,6 +32,10 @@ type Settings struct {
 	// (an HTTP password on older Gerrit). What only the REST API shows, such as submit
 	// requirements, needs it.
 	HTTPToken string `yaml:"http_token,omitempty"`
+	// HTTPTokenCommand prints the HTTP access token, e.g. "secret-tool lookup service
+	// gerrit-cli", so the token needn't be stored in this file. HTTPToken wins when both
+	// are set.
+	HTTPTokenCommand string `yaml:"http_token_command,omitempty"`
 }
 
 // DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise

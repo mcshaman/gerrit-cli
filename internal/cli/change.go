@@ -229,7 +229,7 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			"green and negative in red; every vote on the current patch set by label; then the\n" +
 			"commit message, files and latest comments. `gerrit change chain` shows the\n" +
 			"changes it depends on and those that depend on it.\n\n" +
-			"With an HTTP access token (http_token, see `gerrit config show`), it reads Gerrit's\n" +
+			"With an HTTP access token (see `gerrit --help`), it reads Gerrit's\n" +
 			"REST API too and shows, in place of the votes, the web UI's Submit Requirements (a\n" +
 			"green tick or grey cross each, with the votes on the labels it uses) and Trigger\n" +
 			"Votes (labels no requirement uses, which start automation such as builds). If\n" +
@@ -306,7 +306,7 @@ func statusChips(ch gerrit.Change, color bool) string {
 // submitStatus reads the change's submit requirements, trigger votes and mergeability from
 // the REST API; nil when no HTTP access token is set.
 func (st *state) submitStatus(ctx context.Context, ch gerrit.Change) (*gerrit.SubmitStatus, error) {
-	rest, err := st.rest(ch)
+	rest, err := st.rest(ctx, ch)
 	if err != nil || rest == nil {
 		return nil, err
 	}
