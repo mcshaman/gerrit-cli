@@ -1,11 +1,28 @@
 package cli_test
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mcshaman/gerrit-cli/internal/cli"
 )
 
 var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--"}
+
+// replyView scripts the queries change view runs for id: the change's details with reply,
+// and the is:mergeable search with mergeable, or when that's empty with the recorded reply
+// of a server that doesn't support the operator.
+func (e *env) replyView(t *testing.T, id, reply, mergeable string) {
+	t.Helper()
+	if mergeable == "" {
+		mergeable = fixture(t, "change_mergeable.json")
+	}
+	e.fake.Reply(reply, append(slices.Clone(detailArgs), "change:"+id)...)
+	e.fake.Reply(mergeable, "query", "--format=JSON", "--", "change:"+id, "is:mergeable")
+}
 
 // replyList scripts the queries change list runs for terms with the recorded replies: the
 // changes with their current patch sets, and those that are submittable.
@@ -43,7 +60,7 @@ func TestChangeListColor(t *testing.T) {
 	e.color = true
 	e.replyList(t, "status:open", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
-	for _, want := range []string{"Code-Review  \x1b[32m+2\x1b[0m", "Code-Review  \x1b[31m-1\x1b[0m"} {
+	for _, want := range []string{"Code-Review    \x1b[32m+2\x1b[0m", "Code-Review    \x1b[31m-1\x1b[0m"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("change list = %q, want it to contain %q", res.stdout, want)
 		}
@@ -117,7 +134,7 @@ func TestChangeListBadStatus(t *testing.T) {
 
 func TestChangeView(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(fixture(t, "change_detail.json"), append(detailArgs, "change:1")...)
+	e.replyView(t, "1", fixture(t, "change_detail.json"), "")
 	e.mustRun(t, "change_view", "change", "view", "1", "--host", "review.example.com")
 	e.mustRun(t, "change_view_all_comments", "change", "view", "1", "--all-comments", "--host", "review.example.com")
 	e.mustRun(t, "change_view_json", "change", "view", "1", "--json", "--host", "review.example.com")
@@ -125,9 +142,279 @@ func TestChangeView(t *testing.T) {
 
 func TestChangeViewMinimal(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(`{"project":"demo","branch":"main","id":"I22","number":7,"subject":"Tiny","owner":{"email":"dee@example.com"},"url":"https://review.example.com/c/demo/+/7","status":"MERGED","wip":true,"createdOn":0,"lastUpdated":0}`,
-		append(detailArgs, "change:7")...)
+	e.replyView(t, "7", `{"project":"demo","branch":"main","id":"I22","number":7,"subject":"Tiny","owner":{"email":"dee@example.com"},"url":"https://review.example.com/c/demo/+/7","status":"MERGED","wip":true,"createdOn":0,"lastUpdated":0}`, "")
 	e.mustRun(t, "change_view_minimal", "change", "view", "7", "--host", "review.example.com")
+}
+
+// TestChangeViewStatuses covers the statuses of open changes on a server that computes
+// mergeability, which the Docker Gerrit doesn't, so the replies are hand-written.
+func TestChangeViewStatuses(t *testing.T) {
+	const (
+		change    = `{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","owner":{"username":"bob"},"url":"https://review.example.com/c/demo/+/4","status":"NEW","open":true%s}`
+		mergeable = `{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","status":"NEW","open":true}` + "\n" + `{"type":"stats","rowCount":1}`
+		conflicts = `{"type":"stats","rowCount":0}`
+	)
+	tests := []struct {
+		name, extra, mergeable string
+		color                  bool
+		want                   string
+	}{
+		{"active", "", mergeable, false, "Status:    Active\n"},
+		{"active unknown", "", "", false, "Status:    Active\n"},
+		{"wip", `,"wip":true`, mergeable, false, "Status:    Work in Progress\n"},
+		{"conflict", "", conflicts, false, "Status:    Merge Conflict\n"},
+		{"conflict and wip", `,"wip":true`, conflicts, false, "Status:    Merge Conflict, Work in Progress\n"},
+		{"color", `,"wip":true`, conflicts, true, "Status:    \x1b[97;41m Merge Conflict \x1b[0m \x1b[97;43m Work in Progress \x1b[0m\n"},
+		{"color active", "", mergeable, true, "Status:    \x1b[30;103m Active \x1b[0m\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.color = tt.color
+			e.replyView(t, "4", fmt.Sprintf(change, tt.extra), tt.mergeable)
+			res := e.mustRun(t, "", "change", "view", "4", "--host", "review.example.com")
+			if !strings.Contains(res.stdout, tt.want) {
+				t.Errorf("change view = %q, want it to contain %q", res.stdout, tt.want)
+			}
+		})
+	}
+}
+
+func TestChangeViewClosedColor(t *testing.T) {
+	for status, want := range map[string]string{
+		"MERGED":    "Status:    \x1b[97;100m Merged \x1b[0m\n",
+		"ABANDONED": "Status:    \x1b[9;30;47m Abandoned \x1b[0m\n",
+	} {
+		e := newEnv(t)
+		e.color = true
+		e.replyView(t, "5", `{"project":"demo","branch":"main","id":"I55","number":5,"subject":"Done","owner":{"username":"bob"},"status":"`+status+`","wip":true}`, "")
+		res := e.mustRun(t, "", "change", "view", "5", "--host", "review.example.com")
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view of a %s change = %q, want it to contain %q", status, res.stdout, want)
+		}
+		// JSON stays plain.
+		if res := e.mustRun(t, "", "change", "view", "5", "--json", "--host", "review.example.com"); strings.Contains(res.stdout, "\x1b[") {
+			t.Errorf("change view --json = %q, want no colour", res.stdout)
+		}
+	}
+}
+
+func TestChangeViewMergeableError(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply(`{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","status":"NEW","open":true}`, append(slices.Clone(detailArgs), "change:4")...)
+	e.fake.Reply(`{"type":"error","message":"too busy"}`, "query", "--format=JSON", "--", "change:4", "is:mergeable")
+	if res := e.run(t, "change", "view", "4", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "check whether change 4 merges: query changes: too busy") {
+		t.Fatalf("change view error = %v, want the mergeability check's error", res.err)
+	}
+}
+
+// TestChangeViewVoteChips covers votes next to the owner and reviewers, in colour, and a
+// merge commit's parents. The reply is hand-written.
+func TestChangeViewVoteChips(t *testing.T) {
+	e := newEnv(t)
+	e.color = true
+	e.replyView(t, "6", `{"project":"demo","branch":"main","id":"I66","number":6,"subject":"Merge stable","owner":{"name":"Bill Smith","username":"bill"},"status":"NEW","open":true,`+
+		`"allReviewers":[{"name":"Bill Smith","username":"bill"},{"name":"Carol Example","username":"carol"},{"name":"Dave Example","username":"dave"},{"name":"Erin Example","username":"erin"}],`+
+		`"currentPatchSet":{"number":1,"parents":["aaa","bbb"],"approvals":[{"type":"Code-Review","value":"1","by":{"name":"Bill Smith","username":"bill"}},`+
+		`{"type":"Code-Review","value":"-1","by":{"name":"Carol Example","username":"carol"}},{"type":"Verified","value":"1","by":{"name":"Dave Example","username":"dave"}}]}}`,
+		`{"type":"stats","rowCount":1}`)
+	res := e.mustRun(t, "", "change", "view", "6", "--host", "review.example.com")
+	for _, want := range []string{
+		"  Parents:   aaa, bbb\n",
+		"  Owner:     \x1b[32mBill Smith [+1]\x1b[0m\n",
+		// The owner isn't listed again; only Code-Review votes show next to names.
+		"  Reviewers: \x1b[31mCarol Example [-1]\x1b[0m, Dave Example, Erin Example\n",
+		"Votes:\n  Code-Review: \x1b[32mBill Smith [+1]\x1b[0m, \x1b[31mCarol Example [-1]\x1b[0m\n  Verified:    \x1b[32mDave Example [+1]\x1b[0m\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+}
+
+const (
+	restChange1    = "changes/1?o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"
+	restMergeable1 = "changes/1/revisions/current/mergeable"
+)
+
+// withToken sets up an HTTP access token through the environment, for the REST API. Call it
+// after newEnv, which clears GERRIT_* variables.
+func withToken(t *testing.T) {
+	t.Helper()
+	t.Setenv("GERRIT_HTTP_USER", "alice")
+	t.Setenv("GERRIT_HTTP_TOKEN", "t0ken")
+}
+
+func TestChangeViewSubmitRequirements(t *testing.T) {
+	e := newEnv(t)
+	withToken(t)
+	e.replyView(t, "1", fixture(t, "change_detail.json"), "")
+	e.fake.ReplyREST(fixture(t, "rest_change_1.json"), restChange1)
+	e.fake.ReplyREST(fixture(t, "rest_mergeable_1.json"), restMergeable1)
+	res := e.mustRun(t, "change_view_submit_requirements", "change", "view", "1", "--host", "review.example.com")
+	if res.stderr != "" {
+		t.Errorf("stderr = %q, want nothing", res.stderr)
+	}
+	// The REST API's address is the root of the change's URL.
+	if want := []string{"https://review.example.com/", "alice", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
+	}
+}
+
+// TestChangeViewSubmitRequirementStates covers what the Docker Gerrit doesn't produce:
+// every requirement status, one requirement over several labels, colour, and a merge
+// conflict only the REST API knows about. The reply is hand-written.
+func TestChangeViewSubmitRequirementStates(t *testing.T) {
+	e := newEnv(t)
+	withToken(t)
+	e.color = true
+	e.replyView(t, "1", `{"project":"demo","branch":"main","id":"I11","number":1,"subject":"Busy","owner":{"username":"bob"},"url":"https://example.com/r/c/demo/+/1","status":"NEW","open":true}`, "")
+	e.fake.ReplyREST(`{"status":"NEW","labels":{"Code-Review":{"all":[{"value":2,"name":"Alice"}]},"Verified":{"all":[{"value":-1,"name":"CI"}]},"QA":{"all":[{"value":1,"name":"Quinn"}]},"Trigger-Build":{}},
+"submit_requirements":[
+ {"name":"Code-Review","status":"SATISFIED","submittability_expression_result":{"expression":"label:Code-Review=MAX"}},
+ {"name":"Verified","status":"UNSATISFIED","submittability_expression_result":{"expression":"label:Verified=MAX AND label:QA=+1"}},
+ {"name":"Hotfix","status":"OVERRIDDEN","submittability_expression_result":{"expression":"is:true"}},
+ {"name":"Broken","status":"ERROR","submittability_expression_result":{"expression":"bad:"}}]}`, restChange1)
+	e.fake.ReplyREST(`{"mergeable":false}`, restMergeable1)
+	res := e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	for _, want := range []string{
+		"  Status:    \x1b[97;41m Merge Conflict \x1b[0m\n",
+		"Submit Requirements:\n" +
+			"  \x1b[32m✓\x1b[0m Code-Review:         \x1b[32mAlice [+2]\x1b[0m\n" +
+			"  \x1b[90m✗\x1b[0m Verified:            \x1b[31mCI [Verified -1]\x1b[0m, \x1b[32mQuinn [QA +1]\x1b[0m\n" +
+			"  \x1b[32m✓\x1b[0m Hotfix (overridden):\n" +
+			"  \x1b[31m✗\x1b[0m Broken (error):\n",
+		"Trigger Votes:\n  Trigger-Build:\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+	if strings.Contains(res.stdout, "Votes:\n  Code-Review") {
+		t.Errorf("change view = %q, want no Votes section beside the submit requirements", res.stdout)
+	}
+	if want := []string{"https://example.com/r/", "alice", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
+	}
+	// --json takes the REST API's mergeability too.
+	if res := e.mustRun(t, "", "change", "view", "1", "--json", "--host", "review.example.com"); !strings.Contains(res.stdout, `"mergeable": false`) {
+		t.Errorf("change view --json = %q, want mergeable false", res.stdout)
+	}
+}
+
+// TestChangeViewSubmitRequirementsFail: with a token set, the user wants the REST API, so
+// when it fails the view fails with only the error.
+func TestChangeViewSubmitRequirementsFail(t *testing.T) {
+	tests := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"request fails":  {map[string]string{"GERRIT_HTTP_USER": "alice", "GERRIT_HTTP_TOKEN": "t0ken"}, "get the submit requirements of change 1: refused"},
+		"no user":        {map[string]string{"GERRIT_HTTP_TOKEN": "t0ken"}, "set http_user to the Username under Settings → HTTP Credentials"},
+		"no web address": {map[string]string{"GERRIT_HTTP_USER": "alice", "GERRIT_HTTP_TOKEN": "t0ken"}, "can't tell the server's web address from \"\": set http_url"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			reply := `{"project":"demo","branch":"main","id":"I11","number":1,"subject":"Busy","owner":{"username":"bob"},"url":"https://review.example.com/c/demo/+/1","status":"NEW","open":true}`
+			if name == "no web address" {
+				reply = strings.Replace(reply, `"https://review.example.com/c/demo/+/1"`, `""`, 1)
+			}
+			e.replyView(t, "1", reply, "")
+			e.fake.FailREST(errors.New("refused"), restChange1).ReplyREST(`{"mergeable":true}`, restMergeable1)
+			for _, args := range [][]string{{}, {"--json"}} {
+				res := e.run(t, append([]string{"change", "view", "1", "--host", "review.example.com"}, args...)...)
+				if res.err == nil || !strings.Contains(res.err.Error(), tt.want) {
+					t.Errorf("change view %q error = %v, want it to contain %q", args, res.err, tt.want)
+				}
+				if res.stdout != "" {
+					t.Errorf("change view %q stdout = %q, want nothing", args, res.stdout)
+				}
+			}
+		})
+	}
+}
+
+func TestChangeViewTokenCommand(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "http_user: alice\nhttp_token_command: secret-tool lookup service gerrit-cli\n")
+	e.tokenOut = "from-the-keyring\n"
+	e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
+	e.fake.ReplyREST(`{"status":"MERGED"}`, restChange1)
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	if want := []string{"secret-tool lookup service gerrit-cli"}; !slices.Equal(e.tokenRuns, want) {
+		t.Errorf("token commands run = %q, want %q", e.tokenRuns, want)
+	}
+	if want := []string{"https://review.example.com/", "alice", "from-the-keyring"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q (the output without its newline)", e.rest, want)
+	}
+
+	// http_token wins, and the command doesn't run.
+	e.tokenRuns, e.rest = nil, nil
+	t.Setenv("GERRIT_HTTP_TOKEN", "t0ken")
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	if len(e.tokenRuns) != 0 || !slices.Equal(e.rest, []string{"https://review.example.com/", "alice", "t0ken"}) {
+		t.Errorf("with http_token: token commands %q, REST client %q; want t0ken and no command", e.tokenRuns, e.rest)
+	}
+
+	// Commands that don't use the REST API don't run it.
+	e.tokenRuns = nil
+	t.Setenv("GERRIT_HTTP_TOKEN", "")
+	e.replyList(t, "status:open", "limit:25")
+	e.mustRun(t, "", "change", "list", "--host", "review.example.com")
+	if len(e.tokenRuns) != 0 {
+		t.Errorf("change list ran %q, want no token command", e.tokenRuns)
+	}
+}
+
+func TestChangeViewTokenCommandFails(t *testing.T) {
+	tests := map[string]struct {
+		out  string
+		err  error
+		want string
+	}{
+		"fails":          {"", errors.New("exit status 1"), "get the HTTP access token: http_token_command failed: exit status 1"},
+		"prints nothing": {" \n", nil, "http_token_command printed nothing"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			t.Setenv("GERRIT_HTTP_USER", "alice")
+			t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "pass show gerrit-cli")
+			e.tokenOut, e.tokenErr = tt.out, tt.err
+			e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
+			res := e.run(t, "change", "view", "1", "--host", "review.example.com")
+			if res.err == nil || !strings.Contains(res.err.Error(), tt.want) || res.stdout != "" {
+				t.Fatalf("change view: error %v, stdout %q; want only an error containing %q", res.err, res.stdout, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunTokenCommand(t *testing.T) {
+	run := cli.DefaultDeps().RunTokenCommand
+	if out, err := run(t.Context(), "printf '%s\\n' tok | tr t T"); err != nil || out != "Tok\n" {
+		t.Errorf("run(pipe) = %q, %v; want \"Tok\\n\"", out, err)
+	}
+	if _, err := run(t.Context(), "exit 3"); err == nil {
+		t.Error("run(exit 3) error = nil")
+	}
+}
+
+func TestChangeViewHTTPSettings(t *testing.T) {
+	// With the user from --user, and http_url from the config file.
+	e := newEnv(t)
+	e.writeConfig(t, "http_url: https://web.example.com/\nhttp_token: t0ken\n")
+	e.replyView(t, "1", `{"number":1,"status":"MERGED"}`, "")
+	e.fake.ReplyREST(`{"status":"MERGED"}`, restChange1)
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com", "--user", "bob")
+	if want := []string{"https://web.example.com/", "bob", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
+	}
 }
 
 func TestChangeViewNotFound(t *testing.T) {
@@ -149,6 +436,7 @@ func TestChangeViewVotesAndFileTypes(t *testing.T) {
 		`"approvals":[{"type":"Verified","value":"-1","by":{"name":"CI Bot"}},{"type":"Code-Review","value":"2","by":{"name":"Carol Example"}},{"type":"Code-Review","value":"0","by":{"username":"dave"}},{"type":"Code-Review","value":"x","by":{"username":"eve"}}],`+
 		`"files":[{"file":"a.go","type":"MODIFIED","insertions":3,"deletions":2},{"file":"b.go","type":"DELETED","deletions":7},{"file":"c.go","type":"RENAMED"},`+
 		`{"file":"d.go","type":"COPIED"},{"file":"e.go","type":"REWRITE","insertions":2},{"file":"f.go","type":"ODD"},{"file":"/MERGE_LIST","type":"ADDED","insertions":4}]}}`,
-		append(detailArgs, "change:3")...)
+		append(slices.Clone(detailArgs), "change:3")...)
+	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "change:3", "is:mergeable")
 	e.mustRun(t, "change_view_votes_and_files", "change", "view", "3", "--host", "review.example.com")
 }

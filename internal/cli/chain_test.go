@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -94,20 +95,26 @@ func TestChangeChainErrors(t *testing.T) {
 	}
 }
 
-func TestChangeViewDependencies(t *testing.T) {
-	// Change 9 in the recorded chain is built on patch set 1 of 8, which is at 2 now.
+func TestChangeViewParent(t *testing.T) {
+	// Change 9 in the recorded chain is built on patch set 1 of 8. view shows the commit it
+	// is built on; gerrit change chain shows the changes.
 	var nine string
 	for line := range strings.Lines(fixture(t, "chain_open.json")) {
 		if strings.Contains(line, `"number":9,`) {
 			nine = line
 		}
 	}
+	var recorded struct {
+		CurrentPatchSet struct{ Parents []string }
+	}
+	if err := json.Unmarshal([]byte(nine), &recorded); err != nil || len(recorded.CurrentPatchSet.Parents) != 1 {
+		t.Fatalf("change 9 in chain_open.json: %v, parents %q", err, recorded.CurrentPatchSet.Parents)
+	}
 	e := newEnv(t)
-	e.fake.Reply(nine, append(slices.Clone(detailArgs), "change:9")...)
+	e.replyView(t, "9", nine, "")
 	res := e.mustRun(t, "", "change", "view", "9", "--host", "review.example.com")
-	for _, want := range []string{"Depends on: 8, patch set 1 (not current: see gerrit change chain)\n", "Needed by:  10\n"} {
-		if !strings.Contains(res.stdout, want) {
-			t.Errorf("change view = %q, want %q", res.stdout, want)
-		}
+	if !strings.Contains(res.stdout, "  Parent:    "+recorded.CurrentPatchSet.Parents[0]+"\n") ||
+		strings.Contains(res.stdout, "Depends on") || strings.Contains(res.stdout, "Needed by") {
+		t.Errorf("change view = %q, want the parent commit and no relation chain", res.stdout)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -64,24 +65,66 @@ type Vote struct {
 	Values []int
 }
 
-// Votes are the patch set's non-zero votes, by label in the order Gerrit lists them.
+// Votes are the patch set's non-zero votes, by label name.
 func (ps *PatchSet) Votes() []Vote {
 	var votes []Vote
+	for _, l := range ps.Voters() {
+		vote := Vote{Label: l.Label}
+		for _, v := range l.Voters {
+			vote.Values = append(vote.Values, v.Value)
+		}
+		votes = append(votes, vote)
+	}
+	return votes
+}
+
+// Voter is one account's vote on a label.
+type Voter struct {
+	Account Account
+	Value   int
+}
+
+// LabelVoters are the votes on one label, highest first.
+type LabelVoters struct {
+	Label  string
+	Voters []Voter
+}
+
+// Voters are the patch set's non-zero votes with who cast them, by label name as the web UI
+// sorts them (Gerrit's own order differs between versions).
+func (ps *PatchSet) Voters() []LabelVoters {
+	var labels []LabelVoters
 	for _, a := range ps.Approvals {
 		v, err := strconv.Atoi(a.Value)
 		// SUBM records who submitted the change; it isn't a label.
 		if err != nil || v == 0 || a.Type == "SUBM" {
 			continue
 		}
-		i := slices.IndexFunc(votes, func(vote Vote) bool { return vote.Label == a.Type })
+		i := slices.IndexFunc(labels, func(l LabelVoters) bool { return l.Label == a.Type })
 		if i < 0 {
-			votes = append(votes, Vote{Label: a.Type})
-			i = len(votes) - 1
+			labels = append(labels, LabelVoters{Label: a.Type})
+			i = len(labels) - 1
 		}
-		votes[i].Values = append(votes[i].Values, v)
+		labels[i].Voters = append(labels[i].Voters, Voter{Account: a.By, Value: v})
 	}
-	for i := range votes {
-		slices.SortFunc(votes[i].Values, func(a, b int) int { return b - a })
+	for i := range labels {
+		slices.SortStableFunc(labels[i].Voters, func(a, b Voter) int { return b.Value - a.Value })
 	}
-	return votes
+	slices.SortFunc(labels, func(a, b LabelVoters) int { return strings.Compare(a.Label, b.Label) })
+	return labels
+}
+
+// Vote is account's vote on label in the patch set; 0 when it hasn't voted.
+func (ps *PatchSet) Vote(label string, account Account) int {
+	if ps == nil {
+		return 0
+	}
+	for _, a := range ps.Approvals {
+		if a.Type == label && a.By.Same(account) {
+			if v, err := strconv.Atoi(a.Value); err == nil {
+				return v
+			}
+		}
+	}
+	return 0
 }

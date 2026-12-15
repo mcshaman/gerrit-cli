@@ -57,3 +57,9 @@ POST changes/8/edit:publish  {"notify":"NONE"}
 # submit.
 POST changes/2/revisions/current/review  {"labels":{"Code-Review":-1}}
 POST changes/3/revisions/current/review  {"labels":{"Code-Review":2}}
+
+# A label no submit requirement uses, which the web UI shows under Trigger Votes: demo gets
+# Trigger-Build, which registered users may set to +1, and change 1 a vote on it.
+PUT  projects/demo/labels/Trigger-Build  {"values":{" 0":"No build","+1":"Build it"}}
+POST projects/demo/access  {"add":{"refs/heads/*":{"permissions":{"label-Trigger-Build":{"rules":{"global:Registered-Users":{"action":"ALLOW","min":0,"max":1}}}}}}}
+POST changes/1/revisions/current/review  {"labels":{"Trigger-Build":1}}

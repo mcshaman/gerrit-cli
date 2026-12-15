@@ -28,8 +28,9 @@ gerrit-cli/
 │   ├── cli/                     # Cobra commands, kept thin; root.go has Execute, shortcuts and settings
 │   ├── completion/              # What each kind of completion fetches and when; search operators; grr alias
 │   ├── config/                  # Config file location, loading and saving
-│   ├── gerrit/                  # Gerrit's SSH commands and results: queries, relation chains, write commands
-│   │   └── gerrittest/          # Scripted Client for tests; fails on unscripted commands
+│   ├── gerrit/                  # Gerrit's SSH commands and REST reads, and their results: queries, chains, writes
+│   │   └── gerrittest/          # Scripted Client and REST for tests; fails on unscripted commands
+│   ├── gerritrest/              # REST API over HTTP with the user's access token
 │   ├── gitrepo/                 # git in the current clone: remotes, push, checkout, conflicts, submit settings
 │   │   └── gittest/             # In-memory Git for tests
 │   ├── golden/                  # Golden-file assertions, per Gerrit version (-update rewrites them)

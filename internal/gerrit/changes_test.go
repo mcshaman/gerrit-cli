@@ -3,6 +3,7 @@ package gerrit_test
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -49,16 +50,28 @@ func detailArgs(id string) []string {
 	return []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--", "change:" + id}
 }
 
+func mergeableArgs(id string) []string {
+	return []string{"query", "--format=JSON", "--", "change:" + id, "is:mergeable"}
+}
+
+const (
+	noChanges   = `{"type":"stats","rowCount":0}` + "\n"
+	unsupported = `{"type":"error","message":"'is:mergeable' operator is not supported on this gerrit host"}` + "\n"
+)
+
 func TestGetChange(t *testing.T) {
 	one := strings.SplitN(twoChanges, "\n", 2)[0] + "\n" + `{"type":"stats","rowCount":1}` + "\n"
 	fake := gerrittest.New().
 		Reply(one, detailArgs("101")...).
-		Reply(`{"type":"stats","rowCount":0}`+"\n", detailArgs("999")...).
-		Reply(twoChanges, detailArgs("I1111")...)
+		Reply(one, mergeableArgs("101")...).
+		Reply(noChanges, detailArgs("999")...).
+		Reply(noChanges, mergeableArgs("999")...).
+		Reply(twoChanges, detailArgs("I1111")...).
+		Reply(one, mergeableArgs("I1111")...)
 
 	ch, err := gerrit.GetChange(t.Context(), fake, "101")
-	if err != nil || ch.Number != 101 {
-		t.Fatalf("GetChange(101) = %+v, %v", ch, err)
+	if err != nil || ch.Number != 101 || ch.Mergeable == nil || !*ch.Mergeable {
+		t.Fatalf("GetChange(101) = %+v, %v; want it mergeable", ch, err)
 	}
 	if _, err := gerrit.GetChange(t.Context(), fake, "999"); !errors.Is(err, gerrit.ErrNotFound) {
 		t.Fatalf("GetChange(999) error = %v, want ErrNotFound", err)
@@ -70,8 +83,70 @@ func TestGetChange(t *testing.T) {
 		!strings.Contains(err.Error(), "101 (demo, main), 102 (demo, stable); use a change number") {
 		t.Fatalf("GetChange(ambiguous) error = %v, want an AmbiguousError listing both", err)
 	}
+	if m := ambiguous.Changes[1].Mergeable; m == nil || *m {
+		t.Fatalf("GetChange(ambiguous): change 102 Mergeable = %v, want false", m)
+	}
 	if _, err := gerrit.GetChange(t.Context(), fake, "1 OR 2"); err == nil {
 		t.Fatal("GetChange(with spaces) error = nil")
+	}
+}
+
+func TestGetChangeMergeable(t *testing.T) {
+	const (
+		open   = `{"project":"demo","branch":"main","id":"I1","number":1,"status":"NEW","open":true}` + "\n"
+		merged = `{"project":"demo","branch":"main","id":"I1","number":1,"status":"MERGED"}` + "\n"
+	)
+	tests := map[string]struct {
+		change, mergeable string
+		want              string // "true", "false" or "nil"
+	}{
+		"merges":          {open, open, "true"},
+		"conflicts":       {open, noChanges, "false"},
+		"not supported":   {open, unsupported, "nil"},
+		"closed":          {merged, noChanges, "nil"},
+		"closed, failing": {merged, `{"type":"error","message":"too busy"}`, "nil"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			fake := gerrittest.New().Reply(tt.change, detailArgs("1")...).Reply(tt.mergeable, mergeableArgs("1")...)
+			ch, err := gerrit.GetChange(t.Context(), fake, "1")
+			if err != nil {
+				t.Fatalf("GetChange() error = %v", err)
+			}
+			got := "nil"
+			if ch.Mergeable != nil {
+				got = strconv.FormatBool(*ch.Mergeable)
+			}
+			if got != tt.want {
+				t.Fatalf("GetChange() Mergeable = %s, want %s", got, tt.want)
+			}
+		})
+	}
+
+	fake := gerrittest.New().Reply(open, detailArgs("1")...).Fail(errors.New("down"), mergeableArgs("1")...)
+	if _, err := gerrit.GetChange(t.Context(), fake, "1"); err == nil || !strings.Contains(err.Error(), "check whether change 1 merges") {
+		t.Fatalf("GetChange(search fails) error = %v, want the search's error", err)
+	}
+}
+
+func TestChangeStatuses(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		ch   gerrit.Change
+		want string
+	}{
+		{gerrit.Change{Status: "MERGED", WIP: true}, "Merged"},
+		{gerrit.Change{Status: "ABANDONED", Mergeable: &no}, "Abandoned"},
+		{gerrit.Change{Status: "NEW"}, "Active"},
+		{gerrit.Change{Status: "NEW", Mergeable: &yes}, "Active"},
+		{gerrit.Change{Status: "NEW", WIP: true}, "Work in Progress"},
+		{gerrit.Change{Status: "NEW", Mergeable: &no}, "Merge Conflict"},
+		{gerrit.Change{Status: "NEW", WIP: true, Mergeable: &no}, "Merge Conflict, Work in Progress"},
+	}
+	for _, tt := range tests {
+		if got := strings.Join(tt.ch.Statuses(), ", "); got != tt.want {
+			t.Errorf("Statuses(%+v) = %q, want %q", tt.ch, got, tt.want)
+		}
 	}
 }
 

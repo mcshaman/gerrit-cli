@@ -19,6 +19,7 @@ render() {
 	sed \
 		-e "s|\${COMPOSE_PROJECT_NAME}|$COMPOSE_PROJECT_NAME|g" \
 		-e "s|\${GERRIT_SSH_PORT}|$GERRIT_SSH_PORT|g" \
+		-e "s|\${GERRIT_HTTP_PORT}|$GERRIT_HTTP_PORT|g" \
 		-e "s|\${STATE_DIR}|$state_dir|g" \
 		"$template" >"$dest"
 }
@@ -34,6 +35,8 @@ if [ ! -f "$state_dir/id_ed25519" ]; then
 fi
 render testing/gerrit/ssh_config "$state_dir/ssh_config"
 render testing/gerrit/config.yaml "$config_file"
+# It holds admin's HTTP password, and gerrit refuses a config file with a token others can read.
+chmod 600 "$config_file"
 
 docker compose up -d gerrit
 docker/wait_for_up.sh

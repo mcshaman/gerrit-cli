@@ -3,8 +3,16 @@
   "port": 0,
   "user": "",
   "sshCommand": "",
+  "httpUrl": "",
+  "httpUser": "",
+  "httpTokenSet": false,
+  "httpTokenCommand": "",
   "sources": {
     "host": "flag --host",
+    "http_token": "not set",
+    "http_token_command": "not set",
+    "http_url": "default",
+    "http_user": "default",
     "port": "flag --port",
     "ssh_command": "default",
     "user": "not set"

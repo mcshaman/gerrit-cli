@@ -9,7 +9,9 @@ gerrit wraps Gerrit's SSH commands in friendly subcommands.
 It connects with your own ssh setup (keys, agent, ~/.ssh/config), so anything
 that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from
 flags, then GERRIT_* environment variables, then the config file
-(see `gerrit config init`).
+(see `gerrit config init`). With an HTTP access token (http_token_command or
+http_token in the config file, or GERRIT_HTTP_TOKEN_COMMAND or GERRIT_HTTP_TOKEN)
+it also reads the REST API, for what SSH doesn't show.
 
 ### Examples
 
