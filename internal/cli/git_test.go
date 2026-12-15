@@ -309,7 +309,7 @@ func TestCurrentChangeOnSeveralBranches(t *testing.T) {
 		`{"project":"demo","branch":"stable","id":"` + changeID1 + `","number":7,"subject":"On stable","status":"NEW"}` + "\n"
 	e := demoClone(t)
 	e.git.HEAD = gitrepo.Head{Commit: "abc", ChangeID: changeID1}
-	e.fake.Reply(twoBranches, append(slices.Clone(detailArgs), "change:"+changeID1)...)
+	e.replyView(t, changeID1, twoBranches, "")
 	res := e.mustRun(t, "", "change", "view", "--host", "review.example.com")
 	if !strings.HasPrefix(res.stdout, "1: On main") {
 		t.Fatalf("change view = %q, want change 1, the one on main", res.stdout)

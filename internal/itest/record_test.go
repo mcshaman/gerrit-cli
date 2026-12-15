@@ -33,6 +33,8 @@ var recordings = []recording{
 		"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers",
 		"--commit-message", "--dependencies", "--", "change:1",
 	}},
+	// The Docker Gerrit, like most, doesn't compute mergeability, so this is its error reply.
+	{"change_mergeable.json", []string{"query", "--format=JSON", "--", "change:1", "is:mergeable"}},
 	{"change_current.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1"}},
 	{"change_patch_sets.json", []string{"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:1"}},
 	{"chain_top.json", []string{"query", "--format=JSON", "--current-patch-set", "--dependencies", "--", "change:10"}},

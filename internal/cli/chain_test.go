@@ -103,7 +103,7 @@ func TestChangeViewDependencies(t *testing.T) {
 		}
 	}
 	e := newEnv(t)
-	e.fake.Reply(nine, append(slices.Clone(detailArgs), "change:9")...)
+	e.replyView(t, "9", nine, "")
 	res := e.mustRun(t, "", "change", "view", "9", "--host", "review.example.com")
 	for _, want := range []string{"Depends on: 8, patch set 1 (not current: see gerrit change chain)\n", "Needed by:  10\n"} {
 		if !strings.Contains(res.stdout, want) {

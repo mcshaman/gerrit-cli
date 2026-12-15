@@ -223,7 +223,13 @@ func newChangeViewCmd(st *state) *cobra.Command {
 		Use:   "view [<number|Change-Id>]",
 		Short: "Show a change: status, votes, reviewers, files and comments",
 		Long: "Shows a change's status, votes, reviewers, files and comments; without a change,\n" +
-			"the one HEAD belongs to (the Change-Id in its commit message).",
+			"the one HEAD belongs to (the Change-Id in its commit message).\n\n" +
+			"The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck\n" +
+			"through) for a closed change; for an open one Merge Conflict (red) and Work in\n" +
+			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict shows only\n" +
+			"when the server computes mergeability (change.mergeabilityComputationBehavior,\n" +
+			"off by default), and --json then includes \"mergeable\"; `gerrit change conflicts`\n" +
+			"checks with git instead. Set NO_COLOR to turn colour off.",
 		Example: "  gerrit change view\n" +
 			"  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
@@ -239,10 +245,12 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			out := cmd.OutOrStdout()
 			if asJSON {
-				return output.JSON(cmd.OutOrStdout(), ch)
+				return output.JSON(out, ch)
 			}
-			return writeChange(cmd.OutOrStdout(), ch, allComments, st.deps.Location)
+			color := st.deps.Color != nil && st.deps.Color(out)
+			return writeChange(out, ch, allComments, color, st.deps.Location)
 		},
 	}
 	cmd.Flags().BoolVar(&allComments, "all-comments", false, "show every comment, not only the latest 5")
@@ -252,16 +260,36 @@ func newChangeViewCmd(st *state) *cobra.Command {
 
 const latestComments = 5
 
-func writeChange(w io.Writer, ch gerrit.Change, allComments bool, loc *time.Location) error {
+// statusColors are the colours of the web UI's status chips (gerrit.Change.Statuses), as
+// ANSI text and background colours.
+var statusColors = map[string]output.Color{
+	"Merged":           "97;100",  // white on dark grey
+	"Abandoned":        "9;30;47", // struck through, black on light grey
+	"Merge Conflict":   "97;41",   // white on red
+	"Work in Progress": "97;43",   // white on yellow, which most terminals show as brown
+	"Active":           "30;103",  // black on bright yellow
+}
+
+// statusChips shows the change's statuses as the web UI's coloured chips when color is on,
+// and separated by commas otherwise.
+func statusChips(ch gerrit.Change, color bool) string {
+	statuses := ch.Statuses()
+	if !color {
+		return strings.Join(statuses, ", ")
+	}
+	chips := make([]string, len(statuses))
+	for i, s := range statuses {
+		chips[i] = output.Paint(true, statusColors[s], " "+s+" ")
+	}
+	return strings.Join(chips, " ")
+}
+
+func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *time.Location) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d: %s\n\n", ch.Number, ch.Subject)
 
-	status := ch.Status
-	if ch.WIP {
-		status += " (work in progress)"
-	}
 	fields := [][]string{
-		{"Status:", status},
+		{"Status:", statusChips(ch, color)},
 		{"Project:", ch.Project},
 		{"Branch:", ch.Branch},
 	}

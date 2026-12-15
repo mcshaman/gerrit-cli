@@ -1,11 +1,25 @@
 package cli_test
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
 
 var detailArgs = []string{"query", "--format=JSON", "--current-patch-set", "--files", "--comments", "--all-reviewers", "--commit-message", "--dependencies", "--"}
+
+// replyView scripts the queries change view runs for id: the change's details with reply,
+// and the is:mergeable search with mergeable, or when that's empty with the recorded reply
+// of a server that doesn't support the operator.
+func (e *env) replyView(t *testing.T, id, reply, mergeable string) {
+	t.Helper()
+	if mergeable == "" {
+		mergeable = fixture(t, "change_mergeable.json")
+	}
+	e.fake.Reply(reply, append(slices.Clone(detailArgs), "change:"+id)...)
+	e.fake.Reply(mergeable, "query", "--format=JSON", "--", "change:"+id, "is:mergeable")
+}
 
 // replyList scripts the queries change list runs for terms with the recorded replies: the
 // changes with their current patch sets, and those that are submittable.
@@ -117,7 +131,7 @@ func TestChangeListBadStatus(t *testing.T) {
 
 func TestChangeView(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(fixture(t, "change_detail.json"), append(detailArgs, "change:1")...)
+	e.replyView(t, "1", fixture(t, "change_detail.json"), "")
 	e.mustRun(t, "change_view", "change", "view", "1", "--host", "review.example.com")
 	e.mustRun(t, "change_view_all_comments", "change", "view", "1", "--all-comments", "--host", "review.example.com")
 	e.mustRun(t, "change_view_json", "change", "view", "1", "--json", "--host", "review.example.com")
@@ -125,9 +139,71 @@ func TestChangeView(t *testing.T) {
 
 func TestChangeViewMinimal(t *testing.T) {
 	e := newEnv(t)
-	e.fake.Reply(`{"project":"demo","branch":"main","id":"I22","number":7,"subject":"Tiny","owner":{"email":"dee@example.com"},"url":"https://review.example.com/c/demo/+/7","status":"MERGED","wip":true,"createdOn":0,"lastUpdated":0}`,
-		append(detailArgs, "change:7")...)
+	e.replyView(t, "7", `{"project":"demo","branch":"main","id":"I22","number":7,"subject":"Tiny","owner":{"email":"dee@example.com"},"url":"https://review.example.com/c/demo/+/7","status":"MERGED","wip":true,"createdOn":0,"lastUpdated":0}`, "")
 	e.mustRun(t, "change_view_minimal", "change", "view", "7", "--host", "review.example.com")
+}
+
+// TestChangeViewStatuses covers the statuses of open changes on a server that computes
+// mergeability, which the Docker Gerrit doesn't, so the replies are hand-written.
+func TestChangeViewStatuses(t *testing.T) {
+	const (
+		change    = `{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","owner":{"username":"bob"},"url":"https://review.example.com/c/demo/+/4","status":"NEW","open":true%s}`
+		mergeable = `{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","status":"NEW","open":true}` + "\n" + `{"type":"stats","rowCount":1}`
+		conflicts = `{"type":"stats","rowCount":0}`
+	)
+	tests := []struct {
+		name, extra, mergeable string
+		color                  bool
+		want                   string
+	}{
+		{"active", "", mergeable, false, "Status:    Active\n"},
+		{"active unknown", "", "", false, "Status:    Active\n"},
+		{"wip", `,"wip":true`, mergeable, false, "Status:    Work in Progress\n"},
+		{"conflict", "", conflicts, false, "Status:    Merge Conflict\n"},
+		{"conflict and wip", `,"wip":true`, conflicts, false, "Status:    Merge Conflict, Work in Progress\n"},
+		{"color", `,"wip":true`, conflicts, true, "Status:    \x1b[97;41m Merge Conflict \x1b[0m \x1b[97;43m Work in Progress \x1b[0m\n"},
+		{"color active", "", mergeable, true, "Status:    \x1b[30;103m Active \x1b[0m\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.color = tt.color
+			e.replyView(t, "4", fmt.Sprintf(change, tt.extra), tt.mergeable)
+			res := e.mustRun(t, "", "change", "view", "4", "--host", "review.example.com")
+			if !strings.Contains(res.stdout, tt.want) {
+				t.Errorf("change view = %q, want it to contain %q", res.stdout, tt.want)
+			}
+		})
+	}
+}
+
+func TestChangeViewClosedColor(t *testing.T) {
+	for status, want := range map[string]string{
+		"MERGED":    "Status:    \x1b[97;100m Merged \x1b[0m\n",
+		"ABANDONED": "Status:    \x1b[9;30;47m Abandoned \x1b[0m\n",
+	} {
+		e := newEnv(t)
+		e.color = true
+		e.replyView(t, "5", `{"project":"demo","branch":"main","id":"I55","number":5,"subject":"Done","owner":{"username":"bob"},"status":"`+status+`","wip":true}`, "")
+		res := e.mustRun(t, "", "change", "view", "5", "--host", "review.example.com")
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view of a %s change = %q, want it to contain %q", status, res.stdout, want)
+		}
+		// JSON stays plain.
+		if res := e.mustRun(t, "", "change", "view", "5", "--json", "--host", "review.example.com"); strings.Contains(res.stdout, "\x1b[") {
+			t.Errorf("change view --json = %q, want no colour", res.stdout)
+		}
+	}
+}
+
+func TestChangeViewMergeableError(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Reply(`{"project":"demo","branch":"main","id":"I44","number":4,"subject":"Busy","status":"NEW","open":true}`, append(slices.Clone(detailArgs), "change:4")...)
+	e.fake.Reply(`{"type":"error","message":"too busy"}`, "query", "--format=JSON", "--", "change:4", "is:mergeable")
+	if res := e.run(t, "change", "view", "4", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "check whether change 4 merges: query changes: too busy") {
+		t.Fatalf("change view error = %v, want the mergeability check's error", res.err)
+	}
 }
 
 func TestChangeViewNotFound(t *testing.T) {
@@ -149,6 +225,7 @@ func TestChangeViewVotesAndFileTypes(t *testing.T) {
 		`"approvals":[{"type":"Verified","value":"-1","by":{"name":"CI Bot"}},{"type":"Code-Review","value":"2","by":{"name":"Carol Example"}},{"type":"Code-Review","value":"0","by":{"username":"dave"}},{"type":"Code-Review","value":"x","by":{"username":"eve"}}],`+
 		`"files":[{"file":"a.go","type":"MODIFIED","insertions":3,"deletions":2},{"file":"b.go","type":"DELETED","deletions":7},{"file":"c.go","type":"RENAMED"},`+
 		`{"file":"d.go","type":"COPIED"},{"file":"e.go","type":"REWRITE","insertions":2},{"file":"f.go","type":"ODD"},{"file":"/MERGE_LIST","type":"ADDED","insertions":4}]}}`,
-		append(detailArgs, "change:3")...)
+		append(slices.Clone(detailArgs), "change:3")...)
+	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "change:3", "is:mergeable")
 	e.mustRun(t, "change_view_votes_and_files", "change", "view", "3", "--host", "review.example.com")
 }

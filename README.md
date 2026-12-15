@@ -116,6 +116,10 @@ work at the top level. Every command has examples in `--help`, and the full refe
   Abandoned) and its votes, positive in green and negative in red (`NO_COLOR` turns colour
   off). `--table` gives one line per change; scripts should use
   `--json`.
+- **`change view`** shows the status as the web UI's change page does, in its colours:
+  Merged, Abandoned, Merge Conflict, Work in Progress or Active. Merge Conflict needs a server
+  that computes mergeability (`change.mergeabilityComputationBehavior`, off by default);
+  `change conflicts` checks with git instead.
 - **Search operators** such as `is:wip` or `owner:alice` work as `change list` arguments, and
   replace what the flags would default to: `status:merged` instead of open changes,
   `project:` instead of the clone's.
