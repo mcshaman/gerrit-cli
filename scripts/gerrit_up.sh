@@ -19,6 +19,7 @@ render() {
 	sed \
 		-e "s|\${COMPOSE_PROJECT_NAME}|$COMPOSE_PROJECT_NAME|g" \
 		-e "s|\${GERRIT_SSH_PORT}|$GERRIT_SSH_PORT|g" \
+		-e "s|\${GERRIT_HTTP_PORT}|$GERRIT_HTTP_PORT|g" \
 		-e "s|\${STATE_DIR}|$state_dir|g" \
 		"$template" >"$dest"
 }

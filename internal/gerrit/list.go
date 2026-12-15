@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -64,7 +65,7 @@ type Vote struct {
 	Values []int
 }
 
-// Votes are the patch set's non-zero votes, by label in the order Gerrit lists them.
+// Votes are the patch set's non-zero votes, by label name.
 func (ps *PatchSet) Votes() []Vote {
 	var votes []Vote
 	for _, l := range ps.Voters() {
@@ -89,8 +90,8 @@ type LabelVoters struct {
 	Voters []Voter
 }
 
-// Voters are the patch set's non-zero votes with who cast them, by label in the order
-// Gerrit lists them.
+// Voters are the patch set's non-zero votes with who cast them, by label name as the web UI
+// sorts them (Gerrit's own order differs between versions).
 func (ps *PatchSet) Voters() []LabelVoters {
 	var labels []LabelVoters
 	for _, a := range ps.Approvals {
@@ -109,6 +110,7 @@ func (ps *PatchSet) Voters() []LabelVoters {
 	for i := range labels {
 		slices.SortStableFunc(labels[i].Voters, func(a, b Voter) int { return b.Value - a.Value })
 	}
+	slices.SortFunc(labels, func(a, b LabelVoters) int { return strings.Compare(a.Label, b.Label) })
 	return labels
 }
 

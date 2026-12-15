@@ -85,8 +85,8 @@ func TestVoters(t *testing.T) {
 	alice := gerrit.Account{Name: "Alice", Username: "alice"}
 	bob := gerrit.Account{Name: "Bob", Email: "bob@example.com"}
 	ps := &gerrit.PatchSet{Approvals: []gerrit.Approval{
-		{Type: "Code-Review", Value: "-1", By: alice},
 		{Type: "Verified", Value: "1", By: bob},
+		{Type: "Code-Review", Value: "-1", By: alice},
 		{Type: "Code-Review", Value: "2", By: bob},
 		{Type: "Code-Review", Value: "0", By: gerrit.Account{Username: "carol"}},
 		{Type: "SUBM", Value: "1", By: alice},

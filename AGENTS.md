@@ -31,8 +31,20 @@ the commit):
 
 - Commands in `internal/cli/` stay thin: parse flags, call another `internal/` package, print.
   Logic lives where it can be tested without Cobra.
-- Gerrit is reached only through `gerrit.Client`; only `internal/sshexec` knows about ssh.
-  Pass separate arguments and let `sshexec.Quote` quote them; never build a command string.
+- Gerrit is reached only through `gerrit.Client` and, for what SSH doesn't show,
+  `gerrit.REST`; only `internal/sshexec` knows about ssh and only `internal/gerritrest` about
+  HTTP. Pass separate arguments and let `sshexec.Quote` quote them; never build a command
+  string.
+- SSH is the baseline and REST an optional extra, used only when the user has set an HTTP
+  access token. A feature only the REST API supports degrades gracefully without one: the
+  command works over SSH alone and shows the best SSH-only layout, never an empty section or
+  a note about the missing token (e.g. `change view` lists every vote by label in place of
+  Submit Requirements and Trigger Votes). With a token set, a failing REST request is an
+  error, not a silent fallback. Test both layouts, and say in the command's help what the
+  token adds. The README's "HTTP access token" section stays generic: it lists no features.
+- Every config file key has a `GERRIT_*` environment variable, and the README lists both.
+  Secrets never have flags (they'd end up in shell history) and are never printed:
+  `config show` says only whether one is set.
 - git runs only through `gitrepo.Git` (`gittest.Fake` in tests), with values after `--` or as
   option values so they can't become options.
 - No global mutable state: dependencies come in through `cli.Deps`.

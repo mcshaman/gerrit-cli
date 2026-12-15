@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -228,12 +229,18 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			"green and negative in red; every vote on the current patch set by label; then the\n" +
 			"commit message, files and latest comments. `gerrit change chain` shows the\n" +
 			"changes it depends on and those that depend on it.\n\n" +
+			"With an HTTP access token (http_token, see `gerrit config show`), it reads Gerrit's\n" +
+			"REST API too and shows, in place of the votes, the web UI's Submit Requirements (a\n" +
+			"green tick or grey cross each, with the votes on the labels it uses) and Trigger\n" +
+			"Votes (labels no requirement uses, which start automation such as builds). If\n" +
+			"the token is set but the REST API can't be reached with it, it stops with the error.\n\n" +
 			"The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck\n" +
 			"through) for a closed change; for an open one Merge Conflict (red) and Work in\n" +
-			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict shows only\n" +
-			"when the server computes mergeability (change.mergeabilityComputationBehavior,\n" +
-			"off by default), and --json then includes \"mergeable\"; `gerrit change conflicts`\n" +
-			"checks with git instead. Set NO_COLOR to turn colour off.",
+			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict needs the\n" +
+			"HTTP access token or a server that computes mergeability for searches\n" +
+			"(change.mergeabilityComputationBehavior, off by default); --json then includes\n" +
+			"\"mergeable\". `gerrit change conflicts` checks with git instead. Set NO_COLOR to\n" +
+			"turn colour off.",
 		Example: "  gerrit change view\n" +
 			"  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
@@ -249,12 +256,20 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// A token means the user asked for the REST API: if it fails, say only that.
+			submit, err := st.submitStatus(cmd.Context(), ch)
+			if err != nil {
+				return err
+			}
+			if submit != nil && submit.Mergeable != nil {
+				ch.Mergeable = submit.Mergeable
+			}
 			out := cmd.OutOrStdout()
 			if asJSON {
 				return output.JSON(out, ch)
 			}
 			color := st.deps.Color != nil && st.deps.Color(out)
-			return writeChange(out, ch, allComments, color, st.deps.Location)
+			return writeChange(out, ch, submit, allComments, color, st.deps.Location)
 		},
 	}
 	cmd.Flags().BoolVar(&allComments, "all-comments", false, "show every comment, not only the latest 5")
@@ -288,8 +303,97 @@ func statusChips(ch gerrit.Change, color bool) string {
 	return strings.Join(chips, " ")
 }
 
+// submitStatus reads the change's submit requirements, trigger votes and mergeability from
+// the REST API; nil when no HTTP access token is set.
+func (st *state) submitStatus(ctx context.Context, ch gerrit.Change) (*gerrit.SubmitStatus, error) {
+	rest, err := st.rest(ch)
+	if err != nil || rest == nil {
+		return nil, err
+	}
+	status, err := gerrit.GetSubmitStatus(ctx, rest, ch.Number)
+	if err != nil {
+		return nil, err
+	}
+	return &status, nil
+}
+
 // codeReview is the label whose vote the web UI shows next to the owner and reviewers.
 const codeReview = "Code-Review"
+
+// labelVoteChip is voteChip naming the label too, e.g. "Alice Example [Verified +1]", for
+// a line that shows several labels' votes.
+func labelVoteChip(v gerrit.Voter, label string, color bool) string {
+	c := output.Green
+	if v.Value < 0 {
+		c = output.Red
+	}
+	return output.Paint(color, c, fmt.Sprintf("%s [%s %+d]", v.Account.Display(), label, v.Value))
+}
+
+// grey is the colour of an unsatisfied submit requirement's cross.
+const grey output.Color = "90"
+
+// requirementLine is a submit requirement as the web UI shows it: a green tick when it's
+// satisfied, a grey cross when it isn't (red when Gerrit couldn't evaluate it), its name,
+// and the votes on the labels it uses.
+func requirementLine(r gerrit.Requirement, votes map[string][]gerrit.Voter, color bool) (icon, name, chips string) {
+	name = r.Name
+	switch r.Status {
+	case "SATISFIED":
+		icon = output.Paint(color, output.Green, "✓")
+	case "OVERRIDDEN", "FORCED":
+		icon = output.Paint(color, output.Green, "✓")
+		name += " (" + strings.ToLower(r.Status) + ")"
+	case "ERROR":
+		icon = output.Paint(color, output.Red, "✗")
+		name += " (error)"
+	default:
+		icon = output.Paint(color, grey, "✗")
+	}
+	var list []string
+	for _, l := range r.Labels {
+		for _, v := range votes[l] {
+			if len(r.Labels) > 1 {
+				list = append(list, labelVoteChip(v, l, color))
+			} else {
+				list = append(list, voteChip(v.Account, v.Value, color))
+			}
+		}
+	}
+	return icon, name, strings.Join(list, ", ")
+}
+
+// writeSubmitStatus writes the web UI's Submit Requirements and Trigger Votes sections.
+func writeSubmitStatus(b *strings.Builder, s *gerrit.SubmitStatus, color bool) {
+	if len(s.Requirements) > 0 {
+		b.WriteString("\nSubmit Requirements:\n")
+		type row struct{ icon, name, chips string }
+		rows := make([]row, len(s.Requirements))
+		width := 0
+		for i, r := range s.Requirements {
+			icon, name, chips := requirementLine(r, s.Votes, color)
+			rows[i] = row{icon, name, chips}
+			width = max(width, len(name)+1)
+		}
+		for _, r := range rows {
+			b.WriteString(strings.TrimRight(fmt.Sprintf("  %s %-*s %s", r.icon, width, r.name+":", r.chips), " ") + "\n")
+		}
+	}
+	if len(s.Triggers) > 0 {
+		b.WriteString("\nTrigger Votes:\n")
+		width := 0
+		for _, l := range s.Triggers {
+			width = max(width, len(l)+1)
+		}
+		for _, l := range s.Triggers {
+			chips := make([]string, len(s.Votes[l]))
+			for i, v := range s.Votes[l] {
+				chips[i] = voteChip(v.Account, v.Value, color)
+			}
+			b.WriteString(strings.TrimRight(fmt.Sprintf("  %-*s %s", width, l+":", strings.Join(chips, ", ")), " ") + "\n")
+		}
+	}
+}
 
 // voteChip shows an account with its vote, e.g. "Alice Example [+1]", in green when the
 // vote is positive and red when it's negative, when color is on. Without a vote it's just
@@ -321,8 +425,11 @@ func writeFields(b *strings.Builder, fields [][2]string) {
 }
 
 // writeChange writes a change in the order of the web UI's change page: its details, the
-// votes, then the commit message, files and comments.
-func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *time.Location) error {
+// submit requirements and trigger votes (from submit; without it every vote by label), then
+// the commit message, files and comments.
+func writeChange(
+	w io.Writer, ch gerrit.Change, submit *gerrit.SubmitStatus, allComments, color bool, loc *time.Location,
+) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s:\n", ch.Subject)
 
@@ -364,7 +471,9 @@ func writeChange(w io.Writer, ch gerrit.Change, allComments, color bool, loc *ti
 	fields = append(fields, [2]string{"Reviewers", strings.Join(reviewers, ", ")})
 	writeFields(&b, fields)
 
-	if ps != nil {
+	if submit != nil {
+		writeSubmitStatus(&b, submit, color)
+	} else if ps != nil {
 		if labels := ps.Voters(); len(labels) > 0 {
 			b.WriteString("\nVotes:\n")
 			votes := make([][2]string, len(labels))

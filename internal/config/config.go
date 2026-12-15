@@ -23,6 +23,15 @@ type Settings struct {
 	User string `yaml:"user,omitempty"`
 	// SSHCommand replaces "ssh", e.g. "ssh -F ~/.ssh/gerrit_config".
 	SSHCommand string `yaml:"ssh_command,omitempty"`
+	// HTTPURL is the server's web address for its REST API, e.g. https://review.example.com/;
+	// empty means the root of the server's change URLs.
+	HTTPURL string `yaml:"http_url,omitempty"`
+	// HTTPUser is the account HTTPToken belongs to; empty means User.
+	HTTPUser string `yaml:"http_user,omitempty"`
+	// HTTPToken is an HTTP access token for the REST API, from Settings → HTTP Credentials
+	// (an HTTP password on older Gerrit). What only the REST API shows, such as submit
+	// requirements, needs it.
+	HTTPToken string `yaml:"http_token,omitempty"`
 }
 
 // DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise

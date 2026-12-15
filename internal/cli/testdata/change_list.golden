@@ -1,7 +1,7 @@
 3  Document the flags
   status   Ready
   votes
-    Code-Review  +2
+    Code-Review    +2
   project  tools/cli
   branch   main
   owner    Administrator
@@ -10,7 +10,7 @@
 2  Fix the login redirect
   status   Not ready
   votes
-    Code-Review  -1
+    Code-Review    -1
   project  demo
   branch   stable
   owner    Administrator
@@ -19,7 +19,8 @@
 1  Add a progress bar
   status   Not ready
   votes
-    Code-Review  +1
+    Code-Review    +1
+    Trigger-Build  +1
   project  demo
   branch   main
   topic    progress

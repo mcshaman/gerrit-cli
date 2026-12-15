@@ -91,6 +91,14 @@ func (ps *PatchSet) ChangedFiles() []FileChange {
 	return files
 }
 
+// tidy sorts the approvals by label, keeping Gerrit's order within one, so output doesn't
+// change from one query to the next (Gerrit stores vote times to the second and lists
+// votes cast in the same second in any order), and fixes the size.
+func (ps *PatchSet) tidy() {
+	slices.SortStableFunc(ps.Approvals, func(a, b Approval) int { return strings.Compare(a.Type, b.Type) })
+	ps.countSize()
+}
+
 // countSize sets the patch set's totals from its files, when the query asked for them
 // (--files), leaving out the commit message.
 //
@@ -239,10 +247,10 @@ func parseQuery(out []byte) ([]Change, error) {
 			return nil, fmt.Errorf("query changes: unexpected reply: %w", err)
 		}
 		if ch.CurrentPatchSet != nil {
-			ch.CurrentPatchSet.countSize()
+			ch.CurrentPatchSet.tidy()
 		}
 		for i := range ch.PatchSets {
-			ch.PatchSets[i].countSize()
+			ch.PatchSets[i].tidy()
 		}
 		changes = append(changes, ch)
 	}

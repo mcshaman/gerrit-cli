@@ -31,7 +31,7 @@
       },
       "createdOn": 1764900000,
       "parents": [
-        "0000000000000000000000000000000000000008"
+        "0000000000000000000000000000000000000010"
       ],
       "kind": "REWORK",
       "approvals": [
@@ -69,7 +69,7 @@
     "lastUpdated": 1764900000,
     "currentPatchSet": {
       "number": 1,
-      "revision": "0000000000000000000000000000000000000013",
+      "revision": "0000000000000000000000000000000000000014",
       "ref": "refs/changes/02/2/1",
       "uploader": {
         "name": "Administrator",
@@ -144,6 +144,16 @@
       "approvals": [
         {
           "type": "Code-Review",
+          "value": "1",
+          "by": {
+            "name": "Administrator",
+            "email": "admin@example.com",
+            "username": "admin"
+          },
+          "grantedOn": 1764900000
+        },
+        {
+          "type": "Trigger-Build",
           "value": "1",
           "by": {
             "name": "Administrator",

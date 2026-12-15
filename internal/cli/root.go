@@ -17,6 +17,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/cache"
 	"github.com/mcshaman/gerrit-cli/internal/config"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
+	"github.com/mcshaman/gerrit-cli/internal/gerritrest"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
 	"github.com/mcshaman/gerrit-cli/internal/output"
 	"github.com/mcshaman/gerrit-cli/internal/sshexec"
@@ -35,11 +36,17 @@ type Options struct {
 	Port       int
 	User       string
 	SSHCommand string // replaces "ssh"; empty means ssh from PATH
+	// HTTPURL, HTTPUser and HTTPToken reach the REST API; without a token it isn't used.
+	HTTPURL   string
+	HTTPUser  string
+	HTTPToken string
 }
 
 // Deps holds what commands need from the outside world, so tests can replace it.
 type Deps struct {
-	NewClient  func(Options) gerrit.Client
+	NewClient func(Options) gerrit.Client
+	// NewREST connects to the REST API at url with user's access token.
+	NewREST    func(url, user, token string) gerrit.REST
 	ConfigPath func() (string, error)
 	// Git runs git in the repository in the current directory.
 	Git gitrepo.Git
@@ -59,6 +66,9 @@ func DefaultDeps() Deps {
 	return Deps{
 		NewClient: func(o Options) gerrit.Client {
 			return &sshexec.Client{Host: o.Host, Port: o.Port, User: o.User, Command: o.SSHCommand}
+		},
+		NewREST: func(url, user, token string) gerrit.REST {
+			return &gerritrest.Client{URL: url, User: user, Token: token}
 		},
 		ConfigPath:   config.DefaultPath,
 		Git:          gitrepo.Local{},
@@ -178,7 +188,8 @@ func NewRootCmd(deps Deps) *cobra.Command {
 			"It connects with your own ssh setup (keys, agent, ~/.ssh/config), so anything\n" +
 			"that works with `ssh -p 29418 <host> gerrit …` works here. Settings come from\n" +
 			"flags, then GERRIT_* environment variables, then the config file\n" +
-			"(see `gerrit config init`).",
+			"(see `gerrit config init`). With an HTTP access token (http_token in the config\n" +
+			"file, or GERRIT_HTTP_TOKEN) it also reads the REST API, for what SSH doesn't show.",
 		Example: "  gerrit config init --host review.example.com\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change view 12345\n" +
@@ -230,7 +241,9 @@ func NewRootCmd(deps Deps) *cobra.Command {
 // resolve merges the settings: default, then config file, then environment, then flags.
 func (st *state) resolve(cmd *cobra.Command) {
 	st.opts = Options{Port: DefaultPort}
-	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set", "ssh_command": "default"}
+	st.sources = map[string]string{"host": "not set", "port": "default", "user": "not set", "ssh_command": "default",
+		"http_url": "default", "http_user": "default", "http_token": "not set",
+	}
 	st.err = st.loadConfig()
 	if st.err == nil {
 		st.err = st.applyEnv()
@@ -247,6 +260,9 @@ func (st *state) resolve(cmd *cobra.Command) {
 	}
 }
 
+// fromConfigFile is the source of a setting the config file gave.
+const fromConfigFile = "config file"
+
 func (st *state) loadConfig() error {
 	path, err := st.deps.ConfigPath()
 	if err != nil {
@@ -259,16 +275,25 @@ func (st *state) loadConfig() error {
 		return err
 	}
 	if file.Host != "" {
-		st.opts.Host, st.sources["host"] = file.Host, "config file"
+		st.opts.Host, st.sources["host"] = file.Host, fromConfigFile
 	}
 	if file.Port != 0 {
-		st.opts.Port, st.sources["port"] = file.Port, "config file"
+		st.opts.Port, st.sources["port"] = file.Port, fromConfigFile
 	}
 	if file.User != "" {
-		st.opts.User, st.sources["user"] = file.User, "config file"
+		st.opts.User, st.sources["user"] = file.User, fromConfigFile
 	}
 	if file.SSHCommand != "" {
-		st.opts.SSHCommand, st.sources["ssh_command"] = file.SSHCommand, "config file"
+		st.opts.SSHCommand, st.sources["ssh_command"] = file.SSHCommand, fromConfigFile
+	}
+	if file.HTTPURL != "" {
+		st.opts.HTTPURL, st.sources["http_url"] = file.HTTPURL, fromConfigFile
+	}
+	if file.HTTPUser != "" {
+		st.opts.HTTPUser, st.sources["http_user"] = file.HTTPUser, fromConfigFile
+	}
+	if file.HTTPToken != "" {
+		st.opts.HTTPToken, st.sources["http_token"] = file.HTTPToken, fromConfigFile
 	}
 	return nil
 }
@@ -282,6 +307,15 @@ func (st *state) applyEnv() error {
 	}
 	if v, ok := os.LookupEnv("GERRIT_SSH_COMMAND"); ok {
 		st.opts.SSHCommand, st.sources["ssh_command"] = v, "env GERRIT_SSH_COMMAND"
+	}
+	if v, ok := os.LookupEnv("GERRIT_HTTP_URL"); ok {
+		st.opts.HTTPURL, st.sources["http_url"] = v, "env GERRIT_HTTP_URL"
+	}
+	if v, ok := os.LookupEnv("GERRIT_HTTP_USER"); ok {
+		st.opts.HTTPUser, st.sources["http_user"] = v, "env GERRIT_HTTP_USER"
+	}
+	if v, ok := os.LookupEnv("GERRIT_HTTP_TOKEN"); ok {
+		st.opts.HTTPToken, st.sources["http_token"] = v, "env GERRIT_HTTP_TOKEN"
 	}
 	if v, ok := os.LookupEnv("GERRIT_PORT"); ok {
 		port, err := strconv.Atoi(v)
@@ -302,6 +336,31 @@ func (st *state) client() (gerrit.Client, error) {
 		return nil, errNoHost
 	}
 	return st.deps.NewClient(st.opts), nil
+}
+
+// rest returns the REST API of the server ch is on, or nil when no HTTP access token is set.
+// Its address is http_url, or else the root of ch's URL (Gerrit's canonical web address).
+func (st *state) rest(ch gerrit.Change) (gerrit.REST, error) {
+	if st.opts.HTTPToken == "" {
+		return nil, nil
+	}
+	url := st.opts.HTTPURL
+	if url == "" {
+		root, _, ok := strings.Cut(ch.URL, "/c/")
+		if !ok {
+			return nil, fmt.Errorf("can't tell the server's web address from %q: set http_url", ch.URL)
+		}
+		url = root + "/"
+	}
+	user := st.opts.HTTPUser
+	if user == "" {
+		user = st.opts.User
+	}
+	if user == "" {
+		return nil, errors.New("http_token is set, but not the username it belongs to: " +
+			"set http_user to the Username under Settings → HTTP Credentials")
+	}
+	return st.deps.NewREST(url, user, st.opts.HTTPToken), nil
 }
 
 // repoProject returns the Gerrit project of the git repository in the current directory, or

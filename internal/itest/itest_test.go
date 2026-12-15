@@ -76,10 +76,19 @@ func TestChangeListAndView(t *testing.T) {
 		t.Fatalf("demo changes = %+v, want 2", changes)
 	}
 	out := gerrit(t, "change", "view", "1")
-	for _, want := range []string{"Add a progress bar:\n", "  Status:    Active\n", "  Topic:     progress\n", "  Repo:      demo\n", "  Owner:     Administrator [+1]\n"} {
+	for _, want := range []string{
+		"Add a progress bar:\n", "  Status:    Active\n", "  Topic:     progress\n", "  Repo:      demo\n",
+		"  Owner:     Administrator [+1]\n",
+		// From the REST API, with the dev config's HTTP access token.
+		"Submit Requirements:\n  ✗ Code-Review: Administrator [+1]\n",
+		"Trigger Votes:\n  Trigger-Build: Administrator [+1]\n",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("change view 1 = %q, want it to contain %q", out, want)
 		}
+	}
+	if out := gerrit(t, "change", "view", "3"); !strings.Contains(out, "Submit Requirements:\n  ✓ Code-Review: Administrator [+2]\n") {
+		t.Errorf("change view 3 = %q, want its Code-Review requirement satisfied", out)
 	}
 	// Negated terms reach the server, with or without "--".
 	gerrit(t, "change", "list", "--all-projects", "--", "-is:wip")

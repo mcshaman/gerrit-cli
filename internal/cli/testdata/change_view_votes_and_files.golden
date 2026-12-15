@@ -9,8 +9,8 @@ Rework the bar:
   Owner:     bob
 
 Votes:
-  Verified:    CI Bot [-1]
   Code-Review: Carol Example [+2]
+  Verified:    CI Bot [-1]
 
 Files (6):
   M a.go (+3 -2)

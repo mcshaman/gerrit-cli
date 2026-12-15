@@ -90,6 +90,9 @@ type configView struct {
 	Port            int               `json:"port"`
 	User            string            `json:"user"`
 	SSHCommand      string            `json:"sshCommand"`
+	HTTPURL         string            `json:"httpUrl"`
+	HTTPUser        string            `json:"httpUser"`
+	HTTPTokenSet    bool              `json:"httpTokenSet"` // never the token itself
 	Sources         map[string]string `json:"sources"`
 	ConfigFile      string            `json:"configFile"`
 	ConfigFileFound bool              `json:"configFileFound"`
@@ -111,6 +114,7 @@ func newConfigShowCmd(st *state) *cobra.Command {
 			if asJSON {
 				return output.JSON(out, configView{
 					Host: st.opts.Host, Port: st.opts.Port, User: st.opts.User, SSHCommand: st.opts.SSHCommand,
+					HTTPURL: st.opts.HTTPURL, HTTPUser: st.opts.HTTPUser, HTTPTokenSet: st.opts.HTTPToken != "",
 					Sources:    st.sources,
 					ConfigFile: st.configPath, ConfigFileFound: st.configFound,
 				})
@@ -128,6 +132,9 @@ func newConfigShowCmd(st *state) *cobra.Command {
 				{"port", port, st.sources["port"]},
 				{"user", user, st.sources["user"]},
 				{"ssh_command", orDefault(st.opts.SSHCommand, "ssh"), st.sources["ssh_command"]},
+				{"http_url", orDefault(st.opts.HTTPURL, "(the server's change URLs decide)"), st.sources["http_url"]},
+				{"http_user", orDefault(st.opts.HTTPUser, "(user)"), st.sources["http_user"]},
+				{"http_token", tokenState(st.opts.HTTPToken), st.sources["http_token"]},
 			}
 			if err := output.Table(out, []string{"SETTING", "VALUE", "SOURCE"}, rows); err != nil {
 				return err
@@ -149,6 +156,14 @@ func orDefault(s, def string) string {
 		return def
 	}
 	return s
+}
+
+// tokenState says whether a token is set, never what it is.
+func tokenState(token string) string {
+	if token == "" {
+		return "(not set: no REST API features)"
+	}
+	return "(set)"
 }
 
 func orNotSet(s string) string {

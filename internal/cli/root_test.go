@@ -32,6 +32,7 @@ type env struct {
 	now        time.Time
 	refreshes  [][]string // background refreshes started, by their arguments
 	color      bool       // whether stdout takes colour
+	rest       []string   // the url, user and token of each REST client made
 }
 
 type result struct {
@@ -42,7 +43,10 @@ type result struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	for _, name := range []string{"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND"} {
+	for _, name := range []string{
+		"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND",
+		"GERRIT_HTTP_URL", "GERRIT_HTTP_USER", "GERRIT_HTTP_TOKEN",
+	} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -71,6 +75,10 @@ func (e *env) run(t *testing.T, args ...string) result {
 	deps := cli.Deps{
 		NewClient: func(o cli.Options) gerrit.Client {
 			res.opts = &o
+			return e.fake
+		},
+		NewREST: func(url, user, token string) gerrit.REST {
+			e.rest = append(e.rest, url, user, token)
 			return e.fake
 		},
 		ConfigPath: func() (string, error) { return e.configPath, nil },

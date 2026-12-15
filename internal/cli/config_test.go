@@ -98,3 +98,29 @@ func TestConfigShowJSON(t *testing.T) {
 	e.configPath = "/home/alice/.config/gerrit-cli/config.yaml"
 	e.mustRun(t, "config_show_json", "config", "show", "--json", "--host", "review.example.com", "--port", "0")
 }
+
+func TestConfigShowHTTPSettings(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "http_url: https://web.example.com/\nhttp_user: alice\nhttp_token: from-the-file\n")
+	t.Setenv("GERRIT_HTTP_TOKEN", "from-the-env")
+	res := e.mustRun(t, "", "config", "show")
+	got := strings.Join(strings.Fields(res.stdout), " ")
+	for _, want := range []string{
+		"http_url https://web.example.com/ config file",
+		"http_user alice config file",
+		"http_token (set) env GERRIT_HTTP_TOKEN",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config show = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+	res = e.mustRun(t, "", "config", "show", "--json")
+	if !strings.Contains(res.stdout, `"httpTokenSet": true`) {
+		t.Errorf("config show --json = %q, want httpTokenSet true", res.stdout)
+	}
+	for _, out := range []string{got, res.stdout} {
+		if strings.Contains(out, "from-the") {
+			t.Fatalf("config show printed the token: %q", out)
+		}
+	}
+}

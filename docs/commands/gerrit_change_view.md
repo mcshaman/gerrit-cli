@@ -13,12 +13,19 @@ green and negative in red; every vote on the current patch set by label; then th
 commit message, files and latest comments. `gerrit change chain` shows the
 changes it depends on and those that depend on it.
 
+With an HTTP access token (http_token, see `gerrit config show`), it reads Gerrit's
+REST API too and shows, in place of the votes, the web UI's Submit Requirements (a
+green tick or grey cross each, with the votes on the labels it uses) and Trigger
+Votes (labels no requirement uses, which start automation such as builds). If
+the token is set but the REST API can't be reached with it, it stops with the error.
+
 The status is the web UI's: Merged (dark grey) or Abandoned (light grey, struck
 through) for a closed change; for an open one Merge Conflict (red) and Work in
-Progress (brown), as they apply, or else Active (yellow). Merge Conflict shows only
-when the server computes mergeability (change.mergeabilityComputationBehavior,
-off by default), and --json then includes "mergeable"; `gerrit change conflicts`
-checks with git instead. Set NO_COLOR to turn colour off.
+Progress (brown), as they apply, or else Active (yellow). Merge Conflict needs the
+HTTP access token or a server that computes mergeability for searches
+(change.mergeabilityComputationBehavior, off by default); --json then includes
+"mergeable". `gerrit change conflicts` checks with git instead. Set NO_COLOR to
+turn colour off.
 
 ```
 gerrit change view [<number|Change-Id>] [flags]

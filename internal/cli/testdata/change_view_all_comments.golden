@@ -17,7 +17,8 @@ Add a progress bar:
   Reviewers: Bob Example, Alice Example
 
 Votes:
-  Code-Review: Administrator [+1]
+  Code-Review:   Administrator [+1]
+  Trigger-Build: Administrator [+1]
 
 Commit message:
     Add a progress bar
@@ -28,7 +29,7 @@ Files (2):
   A README.md (+3 -0)
   A src/progress/bar.go (+7 -0)
 
-Comments (6):
+Comments (7):
   2025-12-05 02:00  Administrator
     Uploaded patch set 1.
   2025-12-05 02:00  Administrator
@@ -49,3 +50,5 @@ Comments (6):
     Patch Set 2:
 
     Done in the next patch set.
+  2025-12-05 02:00  Administrator
+    Patch Set 2: Trigger-Build+1

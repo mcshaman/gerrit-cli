@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/config"
+	"github.com/mcshaman/gerrit-cli/internal/gerritrest"
 	"github.com/mcshaman/gerrit-cli/internal/sshexec"
 )
 
@@ -48,6 +49,13 @@ var recordings = []recording{
 	{"change_list_submittable.json", []string{"query", "--format=JSON", "--", "(", "change:1 OR change:2 OR change:3", ")", "is:submittable"}},
 }
 
+// restRecordings are the REST API replies behind internal/cli's golden files, recorded after
+// the SSH ones so adding one doesn't renumber the stand-ins for hashes above.
+var restRecordings = []struct{ file, path string }{
+	{"rest_change_1.json", "changes/1?o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"},
+	{"rest_mergeable_1.json", "changes/1/revisions/current/mergeable"},
+}
+
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.
 // It runs only from scripts/record_fixtures.sh, right after the server was seeded.
 func TestRecordFixtures(t *testing.T) {
@@ -64,20 +72,28 @@ func TestRecordFixtures(t *testing.T) {
 		User:    settings.User,
 		Command: settings.SSHCommand,
 	}
-	replies := make([]string, len(recordings))
-	for i, r := range recordings {
+	rest := &gerritrest.Client{URL: settings.HTTPURL, User: settings.HTTPUser, Token: settings.HTTPToken}
+	var files, replies []string
+	for _, r := range recordings {
 		out, err := c.Run(t.Context(), r.args...)
 		if err != nil {
 			t.Fatalf("%s: %v", r.file, err)
 		}
-		replies[i] = string(out)
+		files, replies = append(files, r.file), append(replies, string(out))
+	}
+	for _, r := range restRecordings {
+		out, err := rest.Get(t.Context(), r.path)
+		if err != nil {
+			t.Fatalf("%s: %v", r.file, err)
+		}
+		files, replies = append(files, r.file), append(replies, string(out))
 	}
 	dir := filepath.Join("..", "cli", "testdata", "gerrit")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for i, reply := range stabilize(replies) {
-		if err := os.WriteFile(filepath.Join(dir, recordings[i].file), []byte(reply), 0o644); err != nil { //nolint:gosec // test fixtures
+		if err := os.WriteFile(filepath.Join(dir, files[i]), []byte(reply), 0o644); err != nil { //nolint:gosec // test fixtures
 			t.Fatal(err)
 		}
 	}
@@ -85,6 +101,8 @@ func TestRecordFixtures(t *testing.T) {
 
 var (
 	timestamp = regexp.MustCompile(`"(createdOn|lastUpdated|timestamp|grantedOn)":\d+`)
+	// The REST API's timestamps, e.g. "date":"2026-12-15 03:38:14.000000000".
+	restTime  = regexp.MustCompile(`"(date|created|updated|submitted|last_update)":"[\d-]+ [\d:.]+"`)
 	hash      = regexp.MustCompile(`[0-9a-f]{40}`)
 	serverURL = regexp.MustCompile(`https?://[^/"\s]+/`)
 	runTime   = regexp.MustCompile(`"runTimeMilliseconds":\d+`)
@@ -100,6 +118,7 @@ func stabilize(replies []string) []string {
 	out := make([]string, len(replies))
 	for i, reply := range replies {
 		reply = timestamp.ReplaceAllString(reply, fixedTime)
+		reply = restTime.ReplaceAllString(reply, `"$1":"2025-12-05 02:00:00.000000000"`)
 		reply = hash.ReplaceAllStringFunc(reply, func(s string) string {
 			if _, ok := hashes[s]; !ok {
 				hashes[s] = fmt.Sprintf("%040x", len(hashes)+1)

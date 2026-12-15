@@ -48,6 +48,16 @@
           "username": "admin"
         },
         "grantedOn": 1764900000
+      },
+      {
+        "type": "Trigger-Build",
+        "value": "1",
+        "by": {
+          "name": "Administrator",
+          "email": "admin@example.com",
+          "username": "admin"
+        },
+        "grantedOn": 1764900000
       }
     ],
     "files": [
@@ -127,6 +137,15 @@
         "username": "admin"
       },
       "message": "Patch Set 2:\n\nDone in the next patch set."
+    },
+    {
+      "timestamp": 1764900000,
+      "reviewer": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      "message": "Patch Set 2: Trigger-Build+1"
     }
   ],
   "allReviewers": [

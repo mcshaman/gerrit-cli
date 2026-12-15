@@ -75,9 +75,49 @@ settings in use and where each came from.
 | `--user` | `GERRIT_USER`        | your ssh config                                                            |
 | —        | `GERRIT_SSH_COMMAND` | `ssh`; run by `sh`, so it can hold options (`ssh -F ~/.ssh/gerrit_config`) |
 
+The settings for the REST API are under [HTTP access token](#http-access-token-optional).
+
 ssh never prompts (`BatchMode=yes`): keys need to be in your agent or have no passphrase, and
 the server's host key must already be known. When ssh fails for a common reason, `gerrit` says
 what went wrong and what to do.
+
+### HTTP access token (optional)
+
+Everything works over ssh. Some things only Gerrit's REST API shows, so with an HTTP access
+token `gerrit` also reads that, and commands show more of what the web UI does; each
+command's `--help` says what it adds. Without a token those commands show what ssh can tell
+them. With one set, a command that needs the REST API stops with the error when it can't use
+it, so a wrong token or username doesn't go unnoticed.
+
+To get a token, open **Settings → HTTP Credentials** in the web UI, enter an ID to recognise it
+by (e.g. `gerrit-cli`), optionally an expiration date, click **Generate** and copy the token
+it shows. (Older Gerrit versions show a single HTTP password there instead; that works too.)
+The **Username** on that page is your `http_user`; the ID is only a label for the token.
+
+| Config file  | Environment         | Default                                              |
+| ------------ | ------------------- | ---------------------------------------------------- |
+| `http_token` | `GERRIT_HTTP_TOKEN` | none: the REST API isn't used                        |
+| `http_user`  | `GERRIT_HTTP_USER`  | `user`; needed when only your ssh config sets that   |
+| `http_url`   | `GERRIT_HTTP_URL`   | the root of the server's change URLs                 |
+
+**Keep the token out of plain-text files.** It acts as you on the server, so treat it like a
+password. The recommended way is your desktop keyring (`secret-tool`, from libsecret, works
+with GNOME Keyring and KWallet), handing the token to `gerrit` only when it runs:
+
+```sh
+secret-tool store --label='gerrit-cli' service gerrit-cli user alice   # paste the token when asked
+
+# in ~/.bashrc or ~/.zshrc: give the token to gerrit only, not to every program you run
+gerrit() {
+	GERRIT_HTTP_TOKEN="$(secret-tool lookup service gerrit-cli user alice)" command gerrit "$@"
+}
+```
+
+On a machine without a keyring, `pass` works the same way (`pass show gerrit-cli`). If you do
+put `http_token` in the config file, make sure only you can read it
+(`chmod 600 ~/.config/gerrit-cli/config.yaml`; `gerrit config init` creates it that way).
+Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
+you no longer use it. `gerrit config show` only ever says whether a token is set.
 
 ## Usage
 
@@ -119,8 +159,10 @@ work at the top level. Every command has examples in `--help`, and the full refe
 - **`change view`** follows the web UI's change page: the status in its colours (Merged,
   Abandoned, Merge Conflict, Work in Progress or Active), the change's details with each
   person's Code-Review vote next to their name, every vote by label, then the commit
-  message, files and comments. Merge Conflict needs a server that computes mergeability
-  (`change.mergeabilityComputationBehavior`, off by default); `change conflicts` checks
+  message, files and comments. With an [HTTP access token](#http-access-token-optional),
+  Submit Requirements and Trigger Votes take the place of the plain votes, and Merge Conflict
+  always shows; without one Merge Conflict needs a server that computes mergeability
+  (`change.mergeabilityComputationBehavior`, off by default). `change conflicts` checks
   with git instead.
 - **Search operators** such as `is:wip` or `owner:alice` work as `change list` arguments, and
   replace what the flags would default to: `status:merged` instead of open changes,

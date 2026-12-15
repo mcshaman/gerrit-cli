@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -57,7 +58,7 @@ func TestChangeListColor(t *testing.T) {
 	e.color = true
 	e.replyList(t, "status:open", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
-	for _, want := range []string{"Code-Review  \x1b[32m+2\x1b[0m", "Code-Review  \x1b[31m-1\x1b[0m"} {
+	for _, want := range []string{"Code-Review    \x1b[32m+2\x1b[0m", "Code-Review    \x1b[31m-1\x1b[0m"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("change list = %q, want it to contain %q", res.stdout, want)
 		}
@@ -227,6 +228,124 @@ func TestChangeViewVoteChips(t *testing.T) {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("change view = %q, want it to contain %q", res.stdout, want)
 		}
+	}
+}
+
+const (
+	restChange1    = "changes/1?o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"
+	restMergeable1 = "changes/1/revisions/current/mergeable"
+)
+
+// withToken sets up an HTTP access token through the environment, for the REST API. Call it
+// after newEnv, which clears GERRIT_* variables.
+func withToken(t *testing.T) {
+	t.Helper()
+	t.Setenv("GERRIT_HTTP_USER", "alice")
+	t.Setenv("GERRIT_HTTP_TOKEN", "t0ken")
+}
+
+func TestChangeViewSubmitRequirements(t *testing.T) {
+	e := newEnv(t)
+	withToken(t)
+	e.replyView(t, "1", fixture(t, "change_detail.json"), "")
+	e.fake.ReplyREST(fixture(t, "rest_change_1.json"), restChange1)
+	e.fake.ReplyREST(fixture(t, "rest_mergeable_1.json"), restMergeable1)
+	res := e.mustRun(t, "change_view_submit_requirements", "change", "view", "1", "--host", "review.example.com")
+	if res.stderr != "" {
+		t.Errorf("stderr = %q, want nothing", res.stderr)
+	}
+	// The REST API's address is the root of the change's URL.
+	if want := []string{"https://review.example.com/", "alice", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
+	}
+}
+
+// TestChangeViewSubmitRequirementStates covers what the Docker Gerrit doesn't produce:
+// every requirement status, one requirement over several labels, colour, and a merge
+// conflict only the REST API knows about. The reply is hand-written.
+func TestChangeViewSubmitRequirementStates(t *testing.T) {
+	e := newEnv(t)
+	withToken(t)
+	e.color = true
+	e.replyView(t, "1", `{"project":"demo","branch":"main","id":"I11","number":1,"subject":"Busy","owner":{"username":"bob"},"url":"https://example.com/r/c/demo/+/1","status":"NEW","open":true}`, "")
+	e.fake.ReplyREST(`{"status":"NEW","labels":{"Code-Review":{"all":[{"value":2,"name":"Alice"}]},"Verified":{"all":[{"value":-1,"name":"CI"}]},"QA":{"all":[{"value":1,"name":"Quinn"}]},"Trigger-Build":{}},
+"submit_requirements":[
+ {"name":"Code-Review","status":"SATISFIED","submittability_expression_result":{"expression":"label:Code-Review=MAX"}},
+ {"name":"Verified","status":"UNSATISFIED","submittability_expression_result":{"expression":"label:Verified=MAX AND label:QA=+1"}},
+ {"name":"Hotfix","status":"OVERRIDDEN","submittability_expression_result":{"expression":"is:true"}},
+ {"name":"Broken","status":"ERROR","submittability_expression_result":{"expression":"bad:"}}]}`, restChange1)
+	e.fake.ReplyREST(`{"mergeable":false}`, restMergeable1)
+	res := e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	for _, want := range []string{
+		"  Status:    \x1b[97;41m Merge Conflict \x1b[0m\n",
+		"Submit Requirements:\n" +
+			"  \x1b[32m✓\x1b[0m Code-Review:         \x1b[32mAlice [+2]\x1b[0m\n" +
+			"  \x1b[90m✗\x1b[0m Verified:            \x1b[31mCI [Verified -1]\x1b[0m, \x1b[32mQuinn [QA +1]\x1b[0m\n" +
+			"  \x1b[32m✓\x1b[0m Hotfix (overridden):\n" +
+			"  \x1b[31m✗\x1b[0m Broken (error):\n",
+		"Trigger Votes:\n  Trigger-Build:\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("change view = %q, want it to contain %q", res.stdout, want)
+		}
+	}
+	if strings.Contains(res.stdout, "Votes:\n  Code-Review") {
+		t.Errorf("change view = %q, want no Votes section beside the submit requirements", res.stdout)
+	}
+	if want := []string{"https://example.com/r/", "alice", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
+	}
+	// --json takes the REST API's mergeability too.
+	if res := e.mustRun(t, "", "change", "view", "1", "--json", "--host", "review.example.com"); !strings.Contains(res.stdout, `"mergeable": false`) {
+		t.Errorf("change view --json = %q, want mergeable false", res.stdout)
+	}
+}
+
+// TestChangeViewSubmitRequirementsFail: with a token set, the user wants the REST API, so
+// when it fails the view fails with only the error.
+func TestChangeViewSubmitRequirementsFail(t *testing.T) {
+	tests := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"request fails":  {map[string]string{"GERRIT_HTTP_USER": "alice", "GERRIT_HTTP_TOKEN": "t0ken"}, "get the submit requirements of change 1: refused"},
+		"no user":        {map[string]string{"GERRIT_HTTP_TOKEN": "t0ken"}, "set http_user to the Username under Settings → HTTP Credentials"},
+		"no web address": {map[string]string{"GERRIT_HTTP_USER": "alice", "GERRIT_HTTP_TOKEN": "t0ken"}, "can't tell the server's web address from \"\": set http_url"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			reply := `{"project":"demo","branch":"main","id":"I11","number":1,"subject":"Busy","owner":{"username":"bob"},"url":"https://review.example.com/c/demo/+/1","status":"NEW","open":true}`
+			if name == "no web address" {
+				reply = strings.Replace(reply, `"https://review.example.com/c/demo/+/1"`, `""`, 1)
+			}
+			e.replyView(t, "1", reply, "")
+			e.fake.FailREST(errors.New("refused"), restChange1).ReplyREST(`{"mergeable":true}`, restMergeable1)
+			for _, args := range [][]string{{}, {"--json"}} {
+				res := e.run(t, append([]string{"change", "view", "1", "--host", "review.example.com"}, args...)...)
+				if res.err == nil || !strings.Contains(res.err.Error(), tt.want) {
+					t.Errorf("change view %q error = %v, want it to contain %q", args, res.err, tt.want)
+				}
+				if res.stdout != "" {
+					t.Errorf("change view %q stdout = %q, want nothing", args, res.stdout)
+				}
+			}
+		})
+	}
+}
+
+func TestChangeViewHTTPSettings(t *testing.T) {
+	// With the user from --user, and http_url from the config file.
+	e := newEnv(t)
+	e.writeConfig(t, "http_url: https://web.example.com/\nhttp_token: t0ken\n")
+	e.replyView(t, "1", `{"number":1,"status":"MERGED"}`, "")
+	e.fake.ReplyREST(`{"status":"MERGED"}`, restChange1)
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com", "--user", "bob")
+	if want := []string{"https://web.example.com/", "bob", "t0ken"}; !slices.Equal(e.rest, want) {
+		t.Errorf("REST client = %q, want %q", e.rest, want)
 	}
 }
 
