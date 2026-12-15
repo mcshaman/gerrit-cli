@@ -14,8 +14,8 @@ var patchSetArgs = []string{"query", "--format=JSON", "--current-patch-set", "--
 
 // Commits of change 1's patch sets in the recorded fixture.
 const (
-	patchSet1 = "0000000000000000000000000000000000000009"
-	patchSet2 = "0000000000000000000000000000000000000007"
+	patchSet1 = "a001001000000000000000000000000000000000"
+	patchSet2 = "a001002000000000000000000000000000000000"
 )
 
 // demoClone is an env inside a clone of demo whose branch tracks origin/main.
@@ -226,7 +226,7 @@ func TestChangeListRepoBranch(t *testing.T) {
 }
 
 // Change 1's Change-Id in the recorded fixtures.
-const changeID1 = "I0000000000000000000000000000000000000006"
+const changeID1 = "Ic000001000000000000000000000000000000000"
 
 // onChange1 is a demo clone with HEAD at a patch set of change 1.
 func onChange1(t *testing.T, commit string) *env {
