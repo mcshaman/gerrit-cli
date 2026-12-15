@@ -69,7 +69,27 @@ func Load(path string) (s Settings, found bool, err error) {
 	if s.Port < 0 || s.Port > 65535 {
 		return Settings{}, true, fmt.Errorf("read config %s: port %d is not a port number", path, s.Port)
 	}
+	if err := checkPrivate(path, s); err != nil {
+		return Settings{}, true, err
+	}
 	return s, true, nil
+}
+
+// checkPrivate refuses a config file holding http_token that other users can read or write,
+// as ssh refuses such a private key: the token acts as the user on the server.
+func checkPrivate(path string, s Settings) error {
+	if s.HTTPToken == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	if mode := info.Mode().Perm(); mode&0o077 != 0 {
+		return fmt.Errorf("config file %s holds http_token, but other users can read it (mode %04o): "+
+			"run `chmod 600 %s`, or keep the token in a keyring with http_token_command", path, mode, path)
+	}
+	return nil
 }
 
 // Save writes s to path, creating the directory. It refuses to replace an existing file

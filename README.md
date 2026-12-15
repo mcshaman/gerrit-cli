@@ -119,8 +119,9 @@ http_token_command: secret-tool lookup service gerrit-cli user alice
 Any command that prints the token works, e.g. `pass show gerrit-cli` or
 `op read op://Private/gerrit-cli/token`. It runs with your terminal, so it can ask for a
 passphrase, and an error from it stops the command that needed the token. If you do put
-`http_token` in the config file, make sure only you can read it
-(`chmod 600 ~/.config/gerrit-cli/config.yaml`; `gerrit config init` creates it that way).
+`http_token` in the config file, only you may be able to read it: like ssh with a private key,
+`gerrit` refuses the file otherwise and says to run `chmod 600` on it (`gerrit config init`
+creates it that way).
 Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
 you no longer use it. `gerrit config show` only ever says whether a token is set.
 
