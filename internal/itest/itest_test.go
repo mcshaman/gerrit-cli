@@ -132,9 +132,6 @@ func TestChangeListStatus(t *testing.T) {
 	if out := gerrit(t, "change", "list", "-A", "change:3"); !strings.Contains(out, "  Status:      Ready\n  Code-Review: +2\n") {
 		t.Errorf("change list without a token = %q, want change 3's vote", out)
 	}
-	if out := gerrit(t, "change", "list", "-A", "--table", "change:3"); !strings.Contains(out, "3       Ready") {
-		t.Errorf("change list --table = %q, want change 3 Ready", out)
-	}
 }
 
 // Gerrit accepts every search operator completion offers, and each fixed value.

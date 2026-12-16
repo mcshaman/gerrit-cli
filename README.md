@@ -163,8 +163,7 @@ work at the top level. Every command has examples in `--help`, and the full refe
   status (Ready, Not ready, WIP, Merged or Abandoned) and the votes on whichever labels the
   server has, positive in green and negative in red (`NO_COLOR` turns colour off). With an
   [HTTP access token](#http-access-token-optional), every submit requirement shows with a
-  tick or cross, voted on or not. `--table` gives one line per change; scripts should use
-  `--json`.
+  tick or cross, voted on or not. Scripts should use `--json`.
 - **`change view`** follows the web UI's change page: the status in its colours (Merged,
   Abandoned, Merge Conflict, Work in Progress or Active), the change's details with each
   person's Code-Review vote next to their name, every vote by label, then the commit

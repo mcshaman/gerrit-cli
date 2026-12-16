@@ -43,16 +43,6 @@ func TestChangeList(t *testing.T) {
 	}
 }
 
-func TestChangeListTable(t *testing.T) {
-	e := newEnv(t)
-	e.replyList(t, "status:open", "limit:25")
-	e.mustRun(t, "change_list_table", "change", "list", "--host", "review.example.com", "--table")
-
-	if res := e.run(t, "change", "list", "--host", "review.example.com", "--table", "--json"); res.err == nil {
-		t.Fatal("change list --table --json error = nil, want an error")
-	}
-}
-
 func TestChangeListColor(t *testing.T) {
 	e := newEnv(t)
 	e.color = true
@@ -67,11 +57,9 @@ func TestChangeListColor(t *testing.T) {
 			t.Errorf("change list = %q, want it to contain %q", res.stdout, want)
 		}
 	}
-	// Tables and JSON stay plain.
-	for _, flag := range []string{"--table", "--json"} {
-		if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", flag); strings.Contains(res.stdout, "\x1b[") {
-			t.Errorf("change list %s = %q, want no colour", flag, res.stdout)
-		}
+	// JSON stays plain.
+	if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--json"); strings.Contains(res.stdout, "\x1b[") {
+		t.Errorf("change list --json = %q, want no colour", res.stdout)
 	}
 }
 
@@ -84,13 +72,12 @@ func TestChangeListSubmitRequirements(t *testing.T) {
 	e.fake.ReplyREST(fixture(t, "rest_change_list.json"), restChangeList)
 	e.mustRun(t, "change_list_submit_requirements", "change", "list", "--host", "review.example.com")
 
-	// A failing REST request is an error, except for the formats that don't use it.
+	// A failing REST request is an error, except for --json, which doesn't use it.
 	e.fake.FailREST(errors.New("refused"), restChangeList)
 	res := e.run(t, "change", "list", "--host", "review.example.com")
 	if res.err == nil || !strings.Contains(res.err.Error(), "submit requirements: refused") || res.stdout != "" {
 		t.Errorf("change list = %q, error %v; want only the REST API's error", res.stdout, res.err)
 	}
-	e.mustRun(t, "change_list_table", "change", "list", "--host", "review.example.com", "--table")
 	e.mustRun(t, "change_list_json", "change", "list", "--host", "review.example.com", "--json")
 }
 
@@ -436,9 +423,9 @@ func TestChangeViewTokenCommand(t *testing.T) {
 	e.tokenRuns = nil
 	t.Setenv("GERRIT_HTTP_TOKEN", "")
 	e.replyList(t, "status:open", "limit:25")
-	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--table")
+	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--json")
 	if len(e.tokenRuns) != 0 {
-		t.Errorf("change list --table ran %q, want no token command", e.tokenRuns)
+		t.Errorf("change list --json ran %q, want no token command", e.tokenRuns)
 	}
 }
 
