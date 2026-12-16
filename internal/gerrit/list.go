@@ -19,9 +19,11 @@ func ListChanges(ctx context.Context, c Client, terms []string) ([]Change, error
 		submittable    []Change
 		submittableErr error
 	)
-	// The terms go in parentheses so that an OR among them can't take in is:submittable.
+	// The terms go in parentheses so that an OR among them can't take in the rest. Only open
+	// changes can be submitted, and Gerrit works out is:submittable change by change: without
+	// status:open, a search for merged changes would go through every one on the server.
 	wg.Go(func() {
-		query := append(append(append([]string{"("}, terms...), ")"), "is:submittable")
+		query := append(append(append([]string{"("}, terms...), ")"), "status:open", "is:submittable")
 		submittable, submittableErr = queryChanges(ctx, c, query, nil)
 	})
 	// The files are only for the patch set's size (countSize).

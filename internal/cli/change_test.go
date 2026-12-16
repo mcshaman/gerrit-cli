@@ -29,11 +29,9 @@ func (e *env) replyView(t *testing.T, id, reply, mergeable string) {
 func (e *env) replyList(t *testing.T, terms ...string) {
 	t.Helper()
 	main := append([]string{"query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--"}, terms...)
-	and := func(operator string) []string {
-		return append(append(append([]string{"query", "--format=JSON", "--", "("}, terms...), ")"), operator)
-	}
+	submittable := append(append([]string{"query", "--format=JSON", "--", "("}, terms...), ")", "status:open", "is:submittable")
 	e.fake.Reply(fixture(t, "change_list.json"), main...)
-	e.fake.Reply(fixture(t, "change_list_submittable.json"), and("is:submittable")...)
+	e.fake.Reply(fixture(t, "change_list_submittable.json"), submittable...)
 }
 
 func TestChangeList(t *testing.T) {
@@ -107,7 +105,7 @@ func TestChangeListLabels(t *testing.T) {
 	reply := strings.ReplaceAll(change, "\n", "")
 	e := newEnv(t)
 	e.fake.Reply(reply, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:open", "limit:25")
-	e.fake.Reply(reply, "query", "--format=JSON", "--", "(", "status:open", "limit:25", ")", "is:submittable")
+	e.fake.Reply(reply, "query", "--format=JSON", "--", "(", "status:open", "limit:25", ")", "status:open", "is:submittable")
 	details := "Busy\n" +
 		"  Change:      1\n" +
 		"  Owner:       Bill [+1]\n" +
@@ -184,7 +182,7 @@ func TestChangeListJSONAndEmpty(t *testing.T) {
 
 	none := `{"type":"stats","rowCount":0}`
 	e.fake.Reply(none, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:abandoned", "limit:25")
-	e.fake.Reply(none, "query", "--format=JSON", "--", "(", "status:abandoned", "limit:25", ")", "is:submittable")
+	e.fake.Reply(none, "query", "--format=JSON", "--", "(", "status:abandoned", "limit:25", ")", "status:open", "is:submittable")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--status", "abandoned")
 	if res.stdout != "" || !strings.Contains(res.stderr, "No matching changes") {
 		t.Fatalf("change list = %q, stderr %q; want only a note on stderr", res.stdout, res.stderr)
