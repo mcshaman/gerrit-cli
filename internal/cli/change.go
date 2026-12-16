@@ -499,7 +499,7 @@ func writeChange(
 		if files := ps.ChangedFiles(); len(files) > 0 {
 			fmt.Fprintf(&b, "\nFiles (%d):\n", len(files))
 			for _, f := range files {
-				fmt.Fprintf(&b, "  %s %s (+%d -%d)\n", fileTypeLetter(f.Type), f.File, f.Insertions, f.Deletions)
+				fmt.Fprintf(&b, "  %s %s (%s)\n", fileTypeLetter(f.Type), f.File, lineCounts(f.Insertions, f.Deletions))
 			}
 		}
 	}
@@ -526,6 +526,12 @@ func writeChange(
 
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// lineCounts shows added and removed lines as "+12 -3". Gerrit's query output gives
+// deletions as a negative number.
+func lineCounts(insertions, deletions int) string {
+	return fmt.Sprintf("+%d -%d", insertions, max(deletions, -deletions))
 }
 
 func fileTypeLetter(t string) string {

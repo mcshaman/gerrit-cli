@@ -432,9 +432,9 @@ func TestChangeViewNotFound(t *testing.T) {
 func TestChangeViewVotesAndFileTypes(t *testing.T) {
 	e := newEnv(t)
 	e.fake.Reply(`{"project":"demo","branch":"main","id":"I33","number":3,"subject":"Rework the bar","owner":{"username":"bob"},"url":"https://review.example.com/c/demo/+/3","status":"NEW","createdOn":0,"lastUpdated":0,`+
-		`"currentPatchSet":{"number":4,"sizeInsertions":9,"sizeDeletions":9,`+
+		`"currentPatchSet":{"number":4,"sizeInsertions":9,"sizeDeletions":-9,`+
 		`"approvals":[{"type":"Verified","value":"-1","by":{"name":"CI Bot"}},{"type":"Code-Review","value":"2","by":{"name":"Carol Example"}},{"type":"Code-Review","value":"0","by":{"username":"dave"}},{"type":"Code-Review","value":"x","by":{"username":"eve"}}],`+
-		`"files":[{"file":"a.go","type":"MODIFIED","insertions":3,"deletions":2},{"file":"b.go","type":"DELETED","deletions":7},{"file":"c.go","type":"RENAMED"},`+
+		`"files":[{"file":"a.go","type":"MODIFIED","insertions":3,"deletions":-2},{"file":"b.go","type":"DELETED","deletions":-7},{"file":"c.go","type":"RENAMED"},`+
 		`{"file":"d.go","type":"COPIED"},{"file":"e.go","type":"REWRITE","insertions":2},{"file":"f.go","type":"ODD"},{"file":"/MERGE_LIST","type":"ADDED","insertions":4}]}}`,
 		append(slices.Clone(detailArgs), "change:3")...)
 	e.fake.Reply(`{"type":"stats","rowCount":0}`, "query", "--format=JSON", "--", "change:3", "is:mergeable")
