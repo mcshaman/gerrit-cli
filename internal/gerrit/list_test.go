@@ -3,7 +3,6 @@ package gerrit_test
 import (
 	"errors"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
@@ -12,7 +11,7 @@ import (
 
 func listFake(main, submittable string) *gerrittest.Fake {
 	return gerrittest.New().
-		Reply(main, "query", "--format=JSON", "--current-patch-set", "--", "status:open").
+		Reply(main, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:open").
 		Reply(submittable, "query", "--format=JSON", "--", "(", "status:open", ")", "is:submittable")
 }
 
@@ -34,7 +33,7 @@ func TestListChangesErrors(t *testing.T) {
 	tests := map[string]*gerrittest.Fake{
 		"main":        listFake(bad, none),
 		"submittable": listFake(twoChanges, bad),
-		"transport":   gerrittest.New().Fail(errors.New("down"), "query", "--format=JSON", "--current-patch-set", "--", "status:open"),
+		"transport":   gerrittest.New().Fail(errors.New("down"), "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:open"),
 	}
 	for name, fake := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -63,21 +62,12 @@ func TestChangeState(t *testing.T) {
 	}
 }
 
-func TestPatchSetVotes(t *testing.T) {
-	ps := gerrit.PatchSet{Approvals: []gerrit.Approval{
-		{Type: "Code-Review", Value: "1"},
-		{Type: "Verified", Value: "-1"},
-		{Type: "Code-Review", Value: "2"},
-		{Type: "Code-Review", Value: "0"},
-		{Type: "SUBM", Value: "1"},
-		{Type: "Odd", Value: "x"},
-	}}
-	got := ps.Votes()
-	want := []gerrit.Vote{{Label: "Code-Review", Values: []int{2, 1}}, {Label: "Verified", Values: []int{-1}}}
-	if !slices.EqualFunc(got, want, func(a, b gerrit.Vote) bool {
-		return a.Label == b.Label && slices.Equal(a.Values, b.Values)
-	}) {
-		t.Fatalf("Votes() = %+v, want %+v", got, want)
+func TestPatchSetSize(t *testing.T) {
+	for lines, want := range map[int]string{0: "XS", 9: "XS", 10: "S", 49: "S", 50: "M", 249: "M", 250: "L", 999: "L", 1000: "XL"} {
+		ps := gerrit.PatchSet{SizeInsertions: lines - lines/3, SizeDeletions: -(lines / 3)}
+		if got := ps.Size(); got != want {
+			t.Errorf("Size() of %d lines = %q, want %q", lines, got, want)
+		}
 	}
 }
 

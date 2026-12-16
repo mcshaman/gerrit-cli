@@ -8,8 +8,8 @@ import (
 	"sync"
 )
 
-// ListChanges returns the changes terms match, with their current patch set and its votes,
-// and marks the ones that can be submitted. Over SSH, Gerrit's submit records ignore submit
+// ListChanges returns the changes terms match, with their reviewers, current patch set and its
+// votes, and marks the ones that can be submitted. Over SSH, Gerrit's submit records ignore submit
 // requirements, so that comes from searching the same terms with is:submittable, alongside
 // the main query. (A limit: among the terms applies to the whole query, so that search still
 // covers every change listed.)
@@ -24,7 +24,8 @@ func ListChanges(ctx context.Context, c Client, terms []string) ([]Change, error
 		query := append(append(append([]string{"("}, terms...), ")"), "is:submittable")
 		submittable, submittableErr = queryChanges(ctx, c, query, nil)
 	})
-	changes, err := queryChanges(ctx, c, terms, []string{currentPatchSet})
+	// The files are only for the patch set's size (countSize).
+	changes, err := queryChanges(ctx, c, terms, []string{currentPatchSet, "--files", "--all-reviewers"})
 	wg.Wait()
 	if err != nil {
 		return nil, err
@@ -38,6 +39,9 @@ func ListChanges(ctx context.Context, c Client, terms []string) ([]Change, error
 	}
 	for i := range changes {
 		changes[i].Submittable = ready[changes[i].Number]
+		if ps := changes[i].CurrentPatchSet; ps != nil {
+			ps.Files = nil
+		}
 	}
 	return changes, nil
 }
@@ -59,23 +63,22 @@ func (ch Change) State() string {
 	}
 }
 
-// Vote is the votes on one label, highest first.
-type Vote struct {
-	Label  string
-	Values []int
-}
-
-// Votes are the patch set's non-zero votes, by label name.
-func (ps *PatchSet) Votes() []Vote {
-	var votes []Vote
-	for _, l := range ps.Voters() {
-		vote := Vote{Label: l.Label}
-		for _, v := range l.Voters {
-			vote.Values = append(vote.Values, v.Value)
-		}
-		votes = append(votes, vote)
+// Size is the patch set's size as the web UI names it, from the lines it adds and removes:
+// XS (under 10), S (under 50), M (under 250), L (under 1000) or XL. Gerrit gives
+// SizeDeletions as a negative number.
+func (ps *PatchSet) Size() string {
+	switch lines := ps.SizeInsertions - ps.SizeDeletions; {
+	case lines < 10:
+		return "XS"
+	case lines < 50:
+		return "S"
+	case lines < 250:
+		return "M"
+	case lines < 1000:
+		return "L"
+	default:
+		return "XL"
 	}
-	return votes
 }
 
 // Voter is one account's vote on a label.

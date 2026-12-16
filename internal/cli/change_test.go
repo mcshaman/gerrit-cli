@@ -28,7 +28,7 @@ func (e *env) replyView(t *testing.T, id, reply, mergeable string) {
 // changes with their current patch sets, and those that are submittable.
 func (e *env) replyList(t *testing.T, terms ...string) {
 	t.Helper()
-	main := append([]string{"query", "--format=JSON", "--current-patch-set", "--"}, terms...)
+	main := append([]string{"query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--"}, terms...)
 	and := func(operator string) []string {
 		return append(append(append([]string{"query", "--format=JSON", "--", "("}, terms...), ")"), operator)
 	}
@@ -60,7 +60,11 @@ func TestChangeListColor(t *testing.T) {
 	e.color = true
 	e.replyList(t, "status:open", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
-	for _, want := range []string{"Code-Review    \x1b[32m+2\x1b[0m", "Code-Review    \x1b[31m-1\x1b[0m"} {
+	for _, want := range []string{
+		"  Owner:         \x1b[32mAdministrator [+2]\x1b[0m\n",
+		"  Code-Review:   \x1b[32m+2\x1b[0m\n",
+		"  Code-Review:   \x1b[31m-1\x1b[0m\n",
+	} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("change list = %q, want it to contain %q", res.stdout, want)
 		}
@@ -70,6 +74,74 @@ func TestChangeListColor(t *testing.T) {
 		if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", flag); strings.Contains(res.stdout, "\x1b[") {
 			t.Errorf("change list %s = %q, want no colour", flag, res.stdout)
 		}
+	}
+}
+
+const restChangeList = "changes/?q=change:3+OR+change:2+OR+change:1&n=3&o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"
+
+func TestChangeListSubmitRequirements(t *testing.T) {
+	e := newEnv(t)
+	withToken(t)
+	e.replyList(t, "status:open", "limit:25")
+	e.fake.ReplyREST(fixture(t, "rest_change_list.json"), restChangeList)
+	e.mustRun(t, "change_list_submit_requirements", "change", "list", "--host", "review.example.com")
+
+	// A failing REST request is an error, except for the formats that don't use it.
+	e.fake.FailREST(errors.New("refused"), restChangeList)
+	res := e.run(t, "change", "list", "--host", "review.example.com")
+	if res.err == nil || !strings.Contains(res.err.Error(), "submit requirements: refused") || res.stdout != "" {
+		t.Errorf("change list = %q, error %v; want only the REST API's error", res.stdout, res.err)
+	}
+	e.mustRun(t, "change_list_table", "change", "list", "--host", "review.example.com", "--table")
+	e.mustRun(t, "change_list_json", "change", "list", "--host", "review.example.com", "--json")
+}
+
+// TestChangeListLabels covers what the Docker Gerrit doesn't produce: labels of a server's
+// own, requirements in every status and over several labels, and reviewers' votes. The
+// replies are hand-written.
+func TestChangeListLabels(t *testing.T) {
+	const change = `{"project":"demo","branch":"main","number":1,"subject":"Busy","owner":{"name":"Bill"},"url":"https://review.example.com/c/demo/+/1","status":"NEW","open":true,
+"allReviewers":[{"name":"Bill"},{"name":"Carol"},{"name":"Dave"}],
+"currentPatchSet":{"number":1,"sizeInsertions":40,"sizeDeletions":-20,"approvals":[
+{"type":"Verified","value":"1","by":{"name":"CI"}},{"type":"CI-Verified","value":"-1","by":{"name":"CI"}},{"type":"Code-Review","value":"-1","by":{"name":"Carol"}},{"type":"Code-Review","value":"1","by":{"name":"Bill"}}]}}`
+	reply := strings.ReplaceAll(change, "\n", "")
+	e := newEnv(t)
+	e.fake.Reply(reply, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:open", "limit:25")
+	e.fake.Reply(reply, "query", "--format=JSON", "--", "(", "status:open", "limit:25", ")", "is:submittable")
+	details := "Busy\n" +
+		"  Change:      1\n" +
+		"  Owner:       Bill [+1]\n" +
+		"  Reviewers:   Carol [-1], Dave\n" +
+		"  Repo:        demo\n" +
+		"  Branch:      main\n" +
+		"  Size:        M (+40 -20)\n" +
+		"  Status:      Ready\n"
+	want := details +
+		"  Code-Review: +1 -1\n" +
+		"  CI-Verified: -1\n" +
+		"  Verified:    +1\n"
+	if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com"); res.stdout != want {
+		t.Errorf("change list =\n%s\nwant\n%s", res.stdout, want)
+	}
+
+	withToken(t)
+	e.fake.ReplyREST(`[{"_number":1,"status":"NEW","labels":{"Code-Review":{"all":[{"value":-1},{"value":1}]},"CI-Verified":{"all":[{"value":-1}]},"QA":{"all":[{"value":1}]},"Build":{"all":[{"value":1}]},"Unvoted":{}},
+"submit_requirements":[
+ {"name":"Verified","status":"UNSATISFIED","submittability_expression_result":{"expression":"label:Verified=MAX"}},
+ {"name":"CI-Verified","status":"UNSATISFIED","submittability_expression_result":{"expression":"label:CI-Verified=MAX AND label:QA=+1"}},
+ {"name":"Code-Review","status":"SATISFIED","submittability_expression_result":{"expression":"label:Code-Review=MAX"}},
+ {"name":"Hotfix","status":"OVERRIDDEN","submittability_expression_result":{"expression":"is:true"}},
+ {"name":"Broken","status":"ERROR","submittability_expression_result":{"expression":"bad:"}}]}]`,
+		"changes/?q=change:1&n=1&o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS")
+	want = details +
+		"  Code-Review: ✓ +1 -1\n" +
+		"  Broken:      ✗ (error)\n" +
+		"  Build:       +1\n" +
+		"  CI-Verified: ✗ CI-Verified -1 QA +1\n" +
+		"  Hotfix:      ✓ (overridden)\n" +
+		"  Verified:    ✗\n"
+	if res := e.mustRun(t, "", "change", "list", "--host", "review.example.com"); res.stdout != want {
+		t.Errorf("change list with a token =\n%s\nwant\n%s", res.stdout, want)
 	}
 }
 
@@ -86,8 +158,9 @@ func TestChangeListCurrentRepo(t *testing.T) {
 	e.remote = "ssh://alice@review.example.com:29418/tools/cli"
 	e.replyList(t, "status:open", "project:tools/cli", "limit:25")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com")
-	if !strings.Contains(res.stderr, "project tools/cli (current repo)") {
-		t.Fatalf("change list stderr = %q, want a note about the current repo", res.stderr)
+	// A blank line sets the note apart from the changes.
+	if !strings.Contains(res.stderr, "project tools/cli (current repo)") || !strings.HasSuffix(res.stderr, ".\n\n") {
+		t.Fatalf("change list stderr = %q, want a note about the current repo and a blank line", res.stderr)
 	}
 
 	// --json keeps stderr quiet; --all-projects and --project skip the repo.
@@ -110,7 +183,7 @@ func TestChangeListJSONAndEmpty(t *testing.T) {
 	e.mustRun(t, "change_list_json", "change", "list", "--host", "review.example.com", "--json")
 
 	none := `{"type":"stats","rowCount":0}`
-	e.fake.Reply(none, "query", "--format=JSON", "--current-patch-set", "--", "status:abandoned", "limit:25")
+	e.fake.Reply(none, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:abandoned", "limit:25")
 	e.fake.Reply(none, "query", "--format=JSON", "--", "(", "status:abandoned", "limit:25", ")", "is:submittable")
 	res := e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--status", "abandoned")
 	if res.stdout != "" || !strings.Contains(res.stderr, "No matching changes") {
@@ -365,9 +438,9 @@ func TestChangeViewTokenCommand(t *testing.T) {
 	e.tokenRuns = nil
 	t.Setenv("GERRIT_HTTP_TOKEN", "")
 	e.replyList(t, "status:open", "limit:25")
-	e.mustRun(t, "", "change", "list", "--host", "review.example.com")
+	e.mustRun(t, "", "change", "list", "--host", "review.example.com", "--table")
 	if len(e.tokenRuns) != 0 {
-		t.Errorf("change list ran %q, want no token command", e.tokenRuns)
+		t.Errorf("change list --table ran %q, want no token command", e.tokenRuns)
 	}
 }
 
