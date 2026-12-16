@@ -50,7 +50,6 @@ func newChangeListCmd(st *state) *cobra.Command {
 		allProjects bool
 		allBranches bool
 		asJSON      bool
-		asTable     bool
 	)
 	cmd := &cobra.Command{
 		Use:     "list [search operators...]",
@@ -76,15 +75,14 @@ func newChangeListCmd(st *state) *cobra.Command {
 			"and lists every submit requirement, with or without votes, with a green tick when\n" +
 			"it's satisfied or a grey cross when it isn't. If the token is set but the REST API\n" +
 			"can't be reached with it, it stops with the error.\n\n" +
-			"--table shows one change per line instead; --json is the format for scripts.\n" +
-			"Neither uses the token. Set NO_COLOR to turn colour off.",
+			"--json is the format for scripts; it doesn't use the token. Set NO_COLOR to turn\n" +
+			"colour off.",
 		Example: "  gerrit change list --owner self\n" +
 			"  gerrit change list --reviewer self --all-projects\n" +
 			"  gerrit change list --status merged --limit 10\n" +
 			"  gerrit change list is:wip label:Verified=-1\n" +
 			"  gerrit change list -A owner:alice -is:wip\n" +
-			"  gerrit change list project:tools/cli status:merged\n" +
-			"  gerrit change list --table",
+			"  gerrit change list project:tools/cli status:merged",
 		ValidArgsFunction: st.completeOperators,
 		Annotations:       map[string]string{operatorArgs: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -118,9 +116,6 @@ func newChangeListCmd(st *state) *cobra.Command {
 				fmt.Fprint(cmd.ErrOrStderr(), "No matching changes.\n")
 				return nil
 			}
-			if asTable {
-				return changeTable(out, changes, st.deps.Location)
-			}
 			color := st.deps.Color != nil && st.deps.Color(out)
 			submit, err := st.submitStatuses(cmd.Context(), changes)
 			if err != nil {
@@ -140,8 +135,6 @@ func newChangeListCmd(st *state) *cobra.Command {
 	fl.BoolVarP(&allProjects, "all-projects", "A", false, "don't limit the list to the current repository's project")
 	fl.BoolVar(&allBranches, "all-branches", false, "don't limit the list to the branch the current branch tracks")
 	fl.BoolVar(&asJSON, "json", false, "print JSON")
-	fl.BoolVar(&asTable, "table", false, "print one change per line, in columns")
-	cmd.MarkFlagsMutuallyExclusive("json", "table")
 	_ = cmd.RegisterFlagCompletionFunc("owner", st.complete(completion.Accounts, nil))
 	_ = cmd.RegisterFlagCompletionFunc("reviewer", st.complete(completion.Accounts, nil))
 	_ = cmd.RegisterFlagCompletionFunc("project", st.complete(completion.Projects, nil))
@@ -149,18 +142,6 @@ func newChangeListCmd(st *state) *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("status",
 		cobra.FixedCompletions([]string{"open", "merged", "abandoned", "closed", "all"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
-}
-
-// changeTable prints one change per line.
-func changeTable(w io.Writer, changes []gerrit.Change, loc *time.Location) error {
-	rows := make([][]string, len(changes))
-	for i, ch := range changes {
-		rows[i] = []string{
-			strconv.Itoa(ch.Number), ch.State(), ch.Project, ch.Branch, ch.Owner.Display(),
-			output.Time(ch.LastUpdated, loc), ch.Subject,
-		}
-	}
-	return output.Table(w, []string{"NUMBER", "STATUS", "PROJECT", "BRANCH", "OWNER", "UPDATED", "SUBJECT"}, rows)
 }
 
 // changeRecords prints each change's subject with its details indented below, in the order

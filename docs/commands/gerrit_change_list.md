@@ -28,8 +28,8 @@ and lists every submit requirement, with or without votes, with a green tick whe
 it's satisfied or a grey cross when it isn't. If the token is set but the REST API
 can't be reached with it, it stops with the error.
 
---table shows one change per line instead; --json is the format for scripts.
-Neither uses the token. Set NO_COLOR to turn colour off.
+--json is the format for scripts; it doesn't use the token. Set NO_COLOR to turn
+colour off.
 
 ```
 gerrit change list [search operators...] [flags]
@@ -44,7 +44,6 @@ gerrit change list [search operators...] [flags]
   gerrit change list is:wip label:Verified=-1
   gerrit change list -A owner:alice -is:wip
   gerrit change list project:tools/cli status:merged
-  gerrit change list --table
 ```
 
 ### Options
@@ -60,7 +59,6 @@ gerrit change list [search operators...] [flags]
   -p, --project string    only changes in this project
   -r, --reviewer string   only changes this account reviews ("self" for you)
   -s, --status string     open, merged, abandoned, closed or all (default "open")
-      --table             print one change per line, in columns
   -t, --topic string      only changes with this topic
 ```
 
