@@ -49,7 +49,9 @@ var recordings = []recording{
 	}},
 	// Changes 1, 2 and 3 only: the seed updates them one after the other, so their order is
 	// the same on every recording.
-	{"change_list.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1 OR change:2 OR change:3"}},
+	{"change_list.json", []string{
+		"query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "change:1 OR change:2 OR change:3",
+	}},
 	{"change_list_submittable.json", []string{"query", "--format=JSON", "--", "(", "change:1 OR change:2 OR change:3", ")", "is:submittable"}},
 }
 
@@ -58,6 +60,7 @@ var recordings = []recording{
 var restRecordings = []struct{ file, path string }{
 	{"rest_change_1.json", "changes/1?o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"},
 	{"rest_mergeable_1.json", "changes/1/revisions/current/mergeable"},
+	{"rest_change_list.json", "changes/?q=change:3+OR+change:2+OR+change:1&n=3&o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"},
 }
 
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.
@@ -94,7 +97,7 @@ func TestRecordFixtures(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", r.file, err)
 		}
-		files, replies = append(files, r.file), append(replies, string(out))
+		files, replies = append(files, r.file), append(replies, orderRESTChanges(string(out)))
 	}
 	dir := filepath.Join("..", "cli", "testdata", "gerrit")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -134,6 +137,28 @@ func orderChanges(reply string) string {
 		b.WriteString(l.text)
 	}
 	return b.String()
+}
+
+// orderRESTChanges is orderChanges for a REST API reply that lists changes; any other reply
+// stays as it is. The changes keep Gerrit's exact bytes.
+func orderRESTChanges(reply string) string {
+	var changes []json.RawMessage
+	if err := json.Unmarshal([]byte(reply), &changes); err != nil {
+		return reply
+	}
+	number := func(raw json.RawMessage) int {
+		var ch struct {
+			Number int `json:"_number"`
+		}
+		_ = json.Unmarshal(raw, &ch)
+		return ch.Number
+	}
+	slices.SortStableFunc(changes, func(a, b json.RawMessage) int { return number(b) - number(a) })
+	parts := make([]string, len(changes))
+	for i, ch := range changes {
+		parts[i] = string(ch)
+	}
+	return "\n[" + strings.Join(parts, ",") + "]\n"
 }
 
 var (
@@ -319,6 +344,16 @@ func TestOrderChanges(t *testing.T) {
 		if got := orderChanges(reply); got != reply {
 			t.Errorf("orderChanges(%q) = %q, want it unchanged", reply, got)
 		}
+	}
+}
+
+func TestOrderRESTChanges(t *testing.T) {
+	got := orderRESTChanges("\n" + `[{"_number":1,"a":"\u003d"},{"_number":3}]` + "\n")
+	if want := "\n" + `[{"_number":3},{"_number":1,"a":"\u003d"}]` + "\n"; got != want {
+		t.Errorf("orderRESTChanges() = %q, want %q", got, want)
+	}
+	if reply := `{"_number":1}`; orderRESTChanges(reply) != reply {
+		t.Errorf("orderRESTChanges(%q) changed it", reply)
 	}
 }
 

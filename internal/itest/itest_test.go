@@ -8,12 +8,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/cli"
 	"github.com/mcshaman/gerrit-cli/internal/completion"
+	"github.com/mcshaman/gerrit-cli/internal/config"
 )
 
 func TestMain(m *testing.M) {
@@ -34,6 +36,22 @@ func gerrit(t *testing.T, args ...string) string {
 		t.Fatalf("gerrit %s: exit %d: %s", strings.Join(args, " "), code, stderr.String())
 	}
 	return stdout.String()
+}
+
+// withoutToken writes a copy of the test server's config file without its HTTP access token
+// and returns its path, for what commands do over SSH alone.
+func withoutToken(t *testing.T) string {
+	t.Helper()
+	settings, _, err := config.Load(os.Getenv("GERRIT_CONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.HTTPToken = ""
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := config.Save(path, settings, false); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func decode[T any](t *testing.T, out string) T {
@@ -100,12 +118,19 @@ func TestChangeListAndView(t *testing.T) {
 func TestChangeListStatus(t *testing.T) {
 	out := gerrit(t, "change", "list", "-A", "change:2 OR change:3")
 	for _, want := range []string{
-		"3  Document the flags\n  status   Ready\n  votes\n    Code-Review  +2\n",
-		"2  Fix the login redirect\n  status   Not ready\n  votes\n    Code-Review  -1\n",
+		"Document the flags\n  Change:      3\n",
+		"  Status:      Ready\n  Code-Review: ✓ +2\n",
+		"Fix the login redirect\n  Change:      2\n",
+		"  Status:      Not ready\n  Code-Review: ✗ -1\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("change list = %q, want it to contain %q", out, want)
 		}
+	}
+	// Without the HTTP access token, only the votes.
+	t.Setenv("GERRIT_CONFIG", withoutToken(t))
+	if out := gerrit(t, "change", "list", "-A", "change:3"); !strings.Contains(out, "  Status:      Ready\n  Code-Review: +2\n") {
+		t.Errorf("change list without a token = %q, want change 3's vote", out)
 	}
 	if out := gerrit(t, "change", "list", "-A", "--table", "change:3"); !strings.Contains(out, "3       Ready") {
 		t.Errorf("change list --table = %q, want change 3 Ready", out)

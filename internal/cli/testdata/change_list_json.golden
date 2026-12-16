@@ -46,9 +46,16 @@
           "grantedOn": 1764900000
         }
       ],
-      "sizeInsertions": 9,
+      "sizeInsertions": 0,
       "sizeDeletions": 0
     },
+    "allReviewers": [
+      {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      }
+    ],
     "submittable": true
   },
   {
@@ -98,9 +105,16 @@
           "grantedOn": 1764900000
         }
       ],
-      "sizeInsertions": 9,
+      "sizeInsertions": 0,
       "sizeDeletions": 0
-    }
+    },
+    "allReviewers": [
+      {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      }
+    ]
   },
   {
     "number": 1,
@@ -163,8 +177,25 @@
           "grantedOn": 1764900000
         }
       ],
-      "sizeInsertions": 19,
+      "sizeInsertions": 10,
       "sizeDeletions": 0
-    }
+    },
+    "allReviewers": [
+      {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
+      {
+        "name": "Bob Example",
+        "email": "bob@example.com",
+        "username": "bob"
+      },
+      {
+        "name": "Alice Example",
+        "email": "alice@example.com",
+        "username": "alice"
+      }
+    ]
   }
 ]
