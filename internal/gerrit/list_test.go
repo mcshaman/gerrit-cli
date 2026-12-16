@@ -12,7 +12,7 @@ import (
 func listFake(main, submittable string) *gerrittest.Fake {
 	return gerrittest.New().
 		Reply(main, "query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "status:open").
-		Reply(submittable, "query", "--format=JSON", "--", "(", "status:open", ")", "is:submittable")
+		Reply(submittable, "query", "--format=JSON", "--", "(", "status:open", ")", "status:open", "is:submittable")
 }
 
 func TestListChanges(t *testing.T) {

@@ -52,7 +52,9 @@ var recordings = []recording{
 	{"change_list.json", []string{
 		"query", "--format=JSON", "--current-patch-set", "--files", "--all-reviewers", "--", "change:1 OR change:2 OR change:3",
 	}},
-	{"change_list_submittable.json", []string{"query", "--format=JSON", "--", "(", "change:1 OR change:2 OR change:3", ")", "is:submittable"}},
+	{"change_list_submittable.json", []string{
+		"query", "--format=JSON", "--", "(", "change:1 OR change:2 OR change:3", ")", "status:open", "is:submittable",
+	}},
 }
 
 // restRecordings are the REST API replies behind internal/cli's golden files, recorded after
