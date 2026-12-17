@@ -1,0 +1,32 @@
+Document the flags
+  Change:        3
+  Owner:         Administrator [+2]
+  Repo:          tools/cli
+  Branch:        main
+  Updated:       2025-12-05 02:00
+  Size:          XS (+0 -0)
+  Status:        Ready
+  Code-Review:   ✓ +2
+
+Fix the login redirect
+  Change:        2
+  Owner:         Administrator [-1]
+  Repo:          demo
+  Branch:        stable
+  Updated:       2025-12-05 02:00
+  Size:          XS (+0 -0)
+  Status:        Not ready
+  Code-Review:   ✗ -1
+
+Add a progress bar
+  Change:        1
+  Owner:         Administrator [+1]
+  Reviewers:     Bob Example, Alice Example
+  Repo:          demo
+  Branch:        main
+  Topic:         progress
+  Updated:       2025-12-05 02:00
+  Size:          S (+10 -0)
+  Status:        Not ready
+  Code-Review:   ✗ +1
+  Trigger-Build: +1

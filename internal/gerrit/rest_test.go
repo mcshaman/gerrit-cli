@@ -2,6 +2,7 @@ package gerrit_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,5 +88,39 @@ func TestGetSubmitStatusErrors(t *testing.T) {
 				t.Fatalf("GetSubmitStatus() error = %v, want it to contain %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestGetSubmitStatuses(t *testing.T) {
+	const options = "&o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"
+	// More changes than fit in one request.
+	changes := make([]int, 101)
+	terms := make([]string, 100)
+	for i := range changes {
+		changes[i] = i + 1
+		if i < len(terms) {
+			terms[i] = fmt.Sprintf("change:%d", i+1)
+		}
+	}
+	first := "changes/?q=" + strings.Join(terms, "+OR+") + "&n=100" + options
+	second := "changes/?q=change:101&n=1" + options
+	fake := gerrittest.New().
+		ReplyREST(`[{"_number":2,"status":"NEW"},{"_number":1,"status":"MERGED"}]`, first).
+		ReplyREST("["+strings.Replace(restChange, "{", `{"_number":101,`, 1)+"]", second)
+	got, err := gerrit.GetSubmitStatuses(t.Context(), fake, changes)
+	if err != nil {
+		t.Fatalf("GetSubmitStatuses() error = %v", err)
+	}
+	if len(got) != 3 || len(got[101].Requirements) != 2 || got[101].Mergeable != nil {
+		t.Fatalf("GetSubmitStatuses() = %+v, want changes 1, 2 and 101", got)
+	}
+
+	for want, fake := range map[string]*gerrittest.Fake{
+		"submit requirements: down": gerrittest.New().FailREST(errors.New("down"), second),
+		"unexpected reply":          gerrittest.New().ReplyREST(`{}`, second),
+	} {
+		if _, err := gerrit.GetSubmitStatuses(t.Context(), fake, []int{101}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("GetSubmitStatuses() error = %v, want it to contain %q", err, want)
+		}
 	}
 }
