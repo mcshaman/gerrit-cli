@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -58,6 +59,7 @@ type restExpression struct {
 }
 
 type restChange struct {
+	Number int    `json:"_number"`
 	Status string `json:"status"`
 	Labels map[string]struct {
 		All []struct {
@@ -77,6 +79,9 @@ type restChange struct {
 // does: label:Code-Review=MAX, label1:Verified=+1, label:"Code-Review"=+2.
 var labelOperator = regexp.MustCompile(`label\d*:"?([\w-]+)`)
 
+// submitOptions are the options that include what submitStatus reads.
+const submitOptions = "o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"
+
 // GetSubmitStatus reads change's submit requirements, label votes and mergeability.
 func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, error) {
 	var (
@@ -88,7 +93,7 @@ func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, err
 	wg.Go(func() {
 		mergeable, mergeableErr = r.Get(ctx, "changes/"+id+"/revisions/current/mergeable")
 	})
-	body, err := r.Get(ctx, "changes/"+id+"?o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS")
+	body, err := r.Get(ctx, "changes/"+id+"?"+submitOptions)
 	wg.Wait()
 	if err != nil {
 		return SubmitStatus{}, fmt.Errorf("get the submit requirements of change %d: %w", change, err)
@@ -98,6 +103,53 @@ func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, err
 		return SubmitStatus{}, fmt.Errorf("get the submit requirements of change %d: unexpected reply: %w", change, err)
 	}
 
+	status := ch.submitStatus()
+	if ch.Status == "NEW" {
+		if mergeableErr != nil {
+			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: %w", change, mergeableErr)
+		}
+		var m struct {
+			Mergeable bool `json:"mergeable"`
+		}
+		if err := json.Unmarshal(mergeable, &m); err != nil {
+			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: unexpected reply: %w", change, err)
+		}
+		status.Mergeable = &m.Mergeable
+	}
+	return status, nil
+}
+
+// maxPerRequest is how many changes GetSubmitStatuses asks for at once, which keeps the
+// URL short enough for any server.
+const maxPerRequest = 100
+
+// GetSubmitStatuses reads the submit requirements and label votes of changes, by change
+// number. Mergeable stays nil: it would take a request per change.
+func GetSubmitStatuses(ctx context.Context, r REST, changes []int) (map[int]SubmitStatus, error) {
+	statuses := make(map[int]SubmitStatus, len(changes))
+	for batch := range slices.Chunk(changes, maxPerRequest) {
+		terms := make([]string, len(batch))
+		for i, n := range batch {
+			terms[i] = "change:" + strconv.Itoa(n)
+		}
+		path := fmt.Sprintf("changes/?q=%s&n=%d&%s", strings.Join(terms, "+OR+"), len(batch), submitOptions)
+		body, err := r.Get(ctx, path)
+		if err != nil {
+			return nil, fmt.Errorf("get the changes' submit requirements: %w", err)
+		}
+		var found []restChange
+		if err := json.Unmarshal(body, &found); err != nil {
+			return nil, fmt.Errorf("get the changes' submit requirements: unexpected reply: %w", err)
+		}
+		for _, ch := range found {
+			statuses[ch.Number] = ch.submitStatus()
+		}
+	}
+	return statuses, nil
+}
+
+// submitStatus is the change's submit requirements, votes and trigger labels.
+func (ch restChange) submitStatus() SubmitStatus {
 	status := SubmitStatus{Votes: map[string][]Voter{}}
 	used := map[string]bool{}
 	for _, sr := range ch.SubmitRequirements {
@@ -134,18 +186,5 @@ func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, err
 		slices.SortStableFunc(status.Votes[label], func(a, b Voter) int { return b.Value - a.Value })
 	}
 	slices.Sort(status.Triggers)
-
-	if ch.Status == "NEW" {
-		if mergeableErr != nil {
-			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: %w", change, mergeableErr)
-		}
-		var m struct {
-			Mergeable bool `json:"mergeable"`
-		}
-		if err := json.Unmarshal(mergeable, &m); err != nil {
-			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: unexpected reply: %w", change, err)
-		}
-		status.Mergeable = &m.Mergeable
-	}
-	return status, nil
+	return status
 }

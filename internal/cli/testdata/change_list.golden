@@ -1,28 +1,32 @@
-3  Document the flags
-  status   Ready
-  votes
-    Code-Review    +2
-  project  tools/cli
-  branch   main
-  owner    Administrator
-  updated  2025-12-05 02:00
+Document the flags
+  Change:        3
+  Owner:         Administrator [+2]
+  Repo:          tools/cli
+  Branch:        main
+  Updated:       2025-12-05 02:00
+  Size:          XS (+0 -0)
+  Status:        Ready
+  Code-Review:   +2
 
-2  Fix the login redirect
-  status   Not ready
-  votes
-    Code-Review    -1
-  project  demo
-  branch   stable
-  owner    Administrator
-  updated  2025-12-05 02:00
+Fix the login redirect
+  Change:        2
+  Owner:         Administrator [-1]
+  Repo:          demo
+  Branch:        stable
+  Updated:       2025-12-05 02:00
+  Size:          XS (+0 -0)
+  Status:        Not ready
+  Code-Review:   -1
 
-1  Add a progress bar
-  status   Not ready
-  votes
-    Code-Review    +1
-    Trigger-Build  +1
-  project  demo
-  branch   main
-  topic    progress
-  owner    Administrator
-  updated  2025-12-05 02:00
+Add a progress bar
+  Change:        1
+  Owner:         Administrator [+1]
+  Reviewers:     Bob Example, Alice Example
+  Repo:          demo
+  Branch:        main
+  Topic:         progress
+  Updated:       2025-12-05 02:00
+  Size:          S (+10 -0)
+  Status:        Not ready
+  Code-Review:   +1
+  Trigger-Build: +1

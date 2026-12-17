@@ -16,11 +16,20 @@ status: or is:merged instead of open changes, project: or branch: instead of
 the current repository's, limit: instead of 25. Negate one with a leading -,
 e.g. -is:wip.
 
-Each change is shown with its number and subject, then its details: its
-status (Merged, Abandoned, WIP, Ready or Not ready), the votes on its current
-patch set, positive in green and negative in red, and its project, branch,
-topic, owner and when it was last updated. --table shows one change per line
-instead; --json is the format for scripts. Set NO_COLOR to turn colour off.
+Each change is shown with its subject, then its details in the order of the web
+UI's change list. The owner and reviewers have their Code-Review vote next to
+their name, as in `gerrit change view`; the size is the web UI's (XS to XL) with
+the lines added and removed; the status is Merged, Abandoned, WIP, Ready or Not
+ready. Last come the votes on the current patch set, positive in green and
+negative in red, under whichever labels the server has, Code-Review first.
+
+With an HTTP access token (see `gerrit --help`), it reads Gerrit's REST API too
+and lists every submit requirement, with or without votes, with a green tick when
+it's satisfied or a grey cross when it isn't. If the token is set but the REST API
+can't be reached with it, it stops with the error.
+
+--json is the format for scripts; it doesn't use the token. Set NO_COLOR to turn
+colour off.
 
 ```
 gerrit change list [search operators...] [flags]
@@ -35,7 +44,6 @@ gerrit change list [search operators...] [flags]
   gerrit change list is:wip label:Verified=-1
   gerrit change list -A owner:alice -is:wip
   gerrit change list project:tools/cli status:merged
-  gerrit change list --table
 ```
 
 ### Options
@@ -51,7 +59,6 @@ gerrit change list [search operators...] [flags]
   -p, --project string    only changes in this project
   -r, --reviewer string   only changes this account reviews ("self" for you)
   -s, --status string     open, merged, abandoned, closed or all (default "open")
-      --table             print one change per line, in columns
   -t, --topic string      only changes with this topic
 ```
 

@@ -50,28 +50,20 @@ type Record struct {
 	Fields []Field
 }
 
-// Field is a name and value under a record's title, or, with Fields, a name with fields of
-// its own indented on the lines below it. A field with neither value nor fields is left out.
+// Field is a name and value under a record's title. A field without a value is left out.
 type Field struct {
 	Name, Value string
-	Fields      []Field
-}
-
-func (f Field) empty() bool {
-	return f.Value == "" && len(f.Fields) == 0
 }
 
 // Records writes records one below the other, separated by blank lines, with each record's
-// fields indented under its title. Values line up across all records, as do those of fields
-// within fields. Values may hold colour (Paint); tabs and newlines in titles and values are
-// replaced by spaces.
+// fields indented under its title as "name: value". Values line up across all records. They
+// may hold colour (Paint); tabs and newlines in titles and values are replaced by spaces.
 func Records(w io.Writer, records []Record) error {
-	width, subWidth := 0, 0
+	width := 0
 	for _, r := range records {
 		for _, f := range r.Fields {
-			width = max(width, len(f.Name))
-			for _, sub := range f.Fields {
-				subWidth = max(subWidth, len(sub.Name))
+			if f.Value != "" {
+				width = max(width, len(f.Name)+1)
 			}
 		}
 	}
@@ -82,17 +74,8 @@ func Records(w io.Writer, records []Record) error {
 		}
 		out.WriteString(oneLine(r.Title) + "\n")
 		for _, f := range r.Fields {
-			switch {
-			case f.empty():
-			case len(f.Fields) > 0:
-				fmt.Fprintf(&out, "  %s\n", f.Name)
-				for _, sub := range f.Fields {
-					if !sub.empty() {
-						fmt.Fprintf(&out, "    %-*s  %s\n", subWidth, sub.Name, oneLine(sub.Value))
-					}
-				}
-			default:
-				fmt.Fprintf(&out, "  %-*s  %s\n", width, f.Name, oneLine(f.Value))
+			if f.Value != "" {
+				fmt.Fprintf(&out, "  %-*s %s\n", width, f.Name+":", oneLine(f.Value))
 			}
 		}
 	}
