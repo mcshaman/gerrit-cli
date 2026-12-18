@@ -26,12 +26,12 @@ func newChangeCmd(st *state) *cobra.Command {
 			"  gerrit change submit 12345",
 	}
 	cmd.AddCommand(
-		newChangeListCmd(st),
-		newChangeViewCmd(st),
+		paged(newChangeListCmd(st)),
+		paged(newChangeViewCmd(st)),
 		newChangeTopicCmd(st),
 		newChangeConflictsCmd(st),
 		newChangeRebaseCmd(st),
-		newChangeChainCmd(st),
+		paged(newChangeChainCmd(st)),
 		newCheckoutCmd(st),
 		newOpenCmd(st),
 		newPushCmd(st),
@@ -116,7 +116,7 @@ func newChangeListCmd(st *state) *cobra.Command {
 				fmt.Fprint(cmd.ErrOrStderr(), "No matching changes.\n")
 				return nil
 			}
-			color := st.deps.Color != nil && st.deps.Color(out)
+			color := st.color(out)
 			submit, err := st.submitStatuses(cmd.Context(), changes)
 			if err != nil {
 				return err
@@ -327,7 +327,7 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			if asJSON {
 				return output.JSON(out, ch)
 			}
-			color := st.deps.Color != nil && st.deps.Color(out)
+			color := st.color(out)
 			return writeChange(out, ch, submit, allComments, color, st.deps.Location)
 		},
 	}
