@@ -7,5 +7,6 @@ http_url            (the server's change URLs decide)  default
 http_user           (user)                             default
 http_token          (not set: no REST API features)    not set
 http_token_command  (not set)                          not set
+pager               less                               default
 
 Config file: /home/alice/.config/gerrit-cli/config.yaml (not created yet: run `gerrit config init`)
