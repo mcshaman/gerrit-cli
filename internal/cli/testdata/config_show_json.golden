@@ -7,12 +7,14 @@
   "httpUser": "",
   "httpTokenSet": false,
   "httpTokenCommand": "",
+  "pager": "less",
   "sources": {
     "host": "flag --host",
     "http_token": "not set",
     "http_token_command": "not set",
     "http_url": "default",
     "http_user": "default",
+    "pager": "default",
     "port": "flag --port",
     "ssh_command": "default",
     "user": "not set"

@@ -32,6 +32,9 @@ type env struct {
 	now        time.Time
 	refreshes  [][]string // background refreshes started, by their arguments
 	color      bool       // whether stdout takes colour
+	terminal   bool       // whether stdout is a terminal, so output may be paged
+	pagers     []string   // the pager commands started
+	pagerErr   error      // what starting the pager returns
 	rest       []string   // the url, user and token of each REST client made
 	// tokenOut and tokenErr answer http_token_command; tokenRuns records each command run.
 	tokenOut  string
@@ -50,6 +53,7 @@ func newEnv(t *testing.T) *env {
 	for _, name := range []string{
 		"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND",
 		"GERRIT_HTTP_URL", "GERRIT_HTTP_USER", "GERRIT_HTTP_TOKEN", "GERRIT_HTTP_TOKEN_COMMAND",
+		"GERRIT_PAGER", "PAGER",
 	} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
@@ -102,7 +106,17 @@ func (e *env) run(t *testing.T, args ...string) result {
 			e.refreshes = append(e.refreshes, args)
 			return nil
 		},
-		Color: func(io.Writer) bool { return e.color },
+		// Only the command's stdout takes colour, so paged output has it only when the
+		// pager's output, stdout, does.
+		Color:    func(w io.Writer) bool { _, ok := w.(*bytes.Buffer); return e.color && ok },
+		Terminal: func(io.Writer) bool { return e.terminal },
+		StartPager: func(command string, out, _ io.Writer) (io.WriteCloser, error) {
+			e.pagers = append(e.pagers, command)
+			if e.pagerErr != nil {
+				return nil, e.pagerErr
+			}
+			return &fakePager{command: command, out: out}, nil
+		},
 	}
 	if e.remote != "" {
 		e.git.Remotes["origin"] = e.remote

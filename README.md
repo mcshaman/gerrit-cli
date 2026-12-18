@@ -125,6 +125,25 @@ creates it that way).
 Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
 you no longer use it. `gerrit config show` only ever says whether a token is set.
 
+### Pager
+
+Like git, `gerrit` shows long output through a pager when it prints to a terminal: `change
+list`, `change view`, `change chain`, `project list`, `group list` and `group members` do so
+by default. `--pager` pages any command's output and `--no-pager` turns paging off, for one
+command. `less` gets `LESS=FRX` unless you set `LESS`, so output that fits on the screen
+is printed as usual and keeps its colour.
+
+| Config file | Environment                  | Default                                                 |
+| ----------- | ---------------------------- | ------------------------------------------------------- |
+| `pager`     | `GERRIT_PAGER`, then `PAGER` | `less`; run by `sh`, so it can hold options (`less -S`) |
+
+`GERRIT_PAGER` beats the config file, which beats `PAGER`. To turn paging off, set the pager
+to `cat` or to nothing:
+
+```yaml
+pager: cat
+```
+
 ## Usage
 
 ```sh
