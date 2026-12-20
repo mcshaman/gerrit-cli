@@ -63,3 +63,13 @@ POST changes/3/revisions/current/review  {"labels":{"Code-Review":2}}
 PUT  projects/demo/labels/Trigger-Build  {"values":{" 0":"No build","+1":"Build it"}}
 POST projects/demo/access  {"add":{"refs/heads/*":{"permissions":{"label-Trigger-Build":{"rules":{"global:Registered-Users":{"action":"ALLOW","min":0,"max":1}}}}}}}
 POST changes/1/revisions/current/review  {"labels":{"Trigger-Build":1}}
+
+# Around the tools/cli chain, for change chain: 11 is built on 9 beside 10, and 12 on 11. 13
+# is built on 10, which then gets a second patch set, so 13 is built on one the chain of 10
+# isn't made of (the web UI's "Indirect relation"). 8 is approved, so it can be submitted.
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Add a --verbose flag","base_change":"9"}
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Document the exit codes","base_change":"11"}
+POST changes/  {"project":"tools/cli","branch":"main","subject":"Colour the usage","base_change":"10"}
+PUT  changes/10/edit/usage.go  {"binary_content":"data:text/plain;base64,cGFja2FnZSBmbGFncwoKLy8gVXNhZ2UgcHJpbnRzIGhvdyB0byBjYWxsIHRoZSBjb21tYW5kLgpmdW5jIFVzYWdlKCkge30K"}
+POST changes/10/edit:publish  {"notify":"NONE"}
+POST changes/8/revisions/current/review  {"labels":{"Code-Review":2}}

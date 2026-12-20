@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -13,45 +12,40 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Exit codes of gerrit change chain.
-const (
-	exitOutdated    = 1
-	exitChainFailed = 2
-)
-
 func newChangeChainCmd(st *state) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "chain [<number|Change-Id>]",
-		Short: "Show the stack of changes a change belongs to, and which need a rebase",
-		Long: "Shows the relation chain a change belongs to, newest first, as the web UI does:\n" +
-			"the open changes built on it, and the ones it is built on down to the branch.\n" +
-			"A change built on a patch set its parent has since replaced (\"Not current\" in\n" +
-			"the web UI), or on an abandoned change, is marked as needing a rebase, and the\n" +
-			"rebases that bring the chain up to date are listed in order.\n\n" +
+		Short: "Show the changes a change is built on and the ones built beside and on it",
+		Long: "Draws the relation chain a change belongs to as a graph, newest first, down to\n" +
+			"its branch: the changes it is built on (marked ○, the change itself ●), and every\n" +
+			"open change built on it or on one of the open changes below it, or on an older\n" +
+			"patch set of the merged change at the bottom, each branch in a column of its own.\n" +
+			"Each change shows its subject, then its number and what the web UI's Relation\n" +
+			"chain says about it, in its colours:\n\n" +
+			"  Not current         the chain is built on a patch set the change has replaced\n" +
+			"                      (also \"Merged, not current\" and \"Abandoned, not current\")\n" +
+			"  Indirect relation   built on a patch set the chain isn't made of, such as an\n" +
+			"                      older one of the change below it\n" +
+			"  Merge Conflict      it can't be merged into its branch until it's rebased; shown\n" +
+			"                      before the state, and in place of Active\n" +
+			"  Merged, Abandoned, WIP, Submittable (also marked ✓) or Active\n\n" +
+			"Merge Conflict needs the server to support the is:mergeable search, or an HTTP\n" +
+			"access token (see `gerrit --help`): with one, it asks Gerrit's REST API about\n" +
+			"each open change in the chain. If the token is set but the REST API can't be\n" +
+			"reached with it, it stops with the error.\n\n" +
 			"Without a change, it uses the one HEAD belongs to (the Change-Id in its commit\n" +
-			"message).\n\n" +
-			"Exit status: 0 when the chain is up to date, 1 when a change needs a rebase,\n" +
-			"2 when the chain couldn't be read.",
+			"message). With --json, \"rebase\" lists the changes to rebase, in order, to bring\n" +
+			"the chain up to date.",
 		Example: "  gerrit change chain\n" +
 			"  gerrit change chain 12345\n" +
 			"  gerrit change chain 12345 --json",
-		Args:              withExitCode(exitChainFailed, cobra.MaximumNArgs(1)),
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			outdated, err := st.showChain(cmd, args, asJSON)
-			switch {
-			case err != nil:
-				return &exitError{code: exitChainFailed, err: err}
-			case outdated:
-				return &exitError{code: exitOutdated}
-			}
-			return nil
+			return st.showChain(cmd, args, asJSON)
 		},
 	}
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
-		return &exitError{code: exitChainFailed, err: err}
-	})
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	return cmd
 }
@@ -59,97 +53,158 @@ func newChangeChainCmd(st *state) *cobra.Command {
 // chainJSON is gerrit change chain --json.
 type chainJSON struct {
 	Change int         `json:"change"`
+	Branch string      `json:"branch"`
 	Chain  []chainLink `json:"chain"`
 	Rebase []int       `json:"rebase"`
 }
 
 type chainLink struct {
-	Number    int    `json:"number"`
-	PatchSet  int    `json:"patchSet"`
-	Status    string `json:"status"`
-	Subject   string `json:"subject"`
-	DependsOn int    `json:"dependsOn,omitempty"`
+	Number      int    `json:"number"`
+	PatchSet    int    `json:"patchSet"`
+	Status      string `json:"status"`
+	Subject     string `json:"subject"`
+	DependsOn   int    `json:"dependsOn,omitempty"`
+	InLine      bool   `json:"inLine"`
+	State       string `json:"state"`
+	Submittable bool   `json:"submittable"`
+	// Mergeable is null for a closed change, or when the server doesn't support is:mergeable.
+	Mergeable *bool  `json:"mergeable"`
 	Outdated  bool   `json:"outdated"`
 	Reason    string `json:"reason,omitempty"`
 }
 
-// showChain prints the chain and reports whether a change in it needs a rebase.
-func (st *state) showChain(cmd *cobra.Command, args []string, asJSON bool) (bool, error) {
+// showChain prints the relation chain of the change args name.
+func (st *state) showChain(cmd *cobra.Command, args []string, asJSON bool) error {
 	c, err := st.client()
 	if err != nil {
-		return false, err
+		return err
 	}
 	ch, _, err := st.changeFromArgs(cmd, c, args, gerrit.GetChangeWithDependencies)
 	if err != nil {
-		return false, err
+		return err
 	}
-	chain, err := gerrit.RelationChain(cmd.Context(), c, ch)
+	rest, err := st.rest(cmd.Context(), ch)
 	if err != nil {
-		return false, err
+		return err
 	}
-	outdated := slices.ContainsFunc(chain.Links, func(l gerrit.Link) bool { return l.Outdated != "" })
+	chain, err := gerrit.RelationChain(cmd.Context(), c, rest, ch)
+	if err != nil {
+		return err
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
-		report := chainJSON{Change: ch.Number, Rebase: chain.Rebase}
+		report := chainJSON{Change: ch.Number, Branch: chain.Branch, Rebase: chain.Rebase}
 		if report.Rebase == nil {
 			report.Rebase = []int{}
 		}
 		for _, l := range chain.Links {
 			link := chainLink{
-				Number:   l.Change.Number,
-				PatchSet: patchSetNumber(l.Change),
-				Status:   changeStatus(l.Change),
-				Subject:  l.Change.Subject,
-				Outdated: l.Outdated != "",
-				Reason:   l.Outdated,
+				Number:      l.Change.Number,
+				PatchSet:    l.PatchSet,
+				Status:      changeStatus(l.Change),
+				Subject:     l.Change.Subject,
+				InLine:      l.InLine,
+				State:       l.State,
+				Submittable: l.Change.Submittable,
+				Mergeable:   l.Change.Mergeable,
+				Outdated:    l.Outdated != "",
+				Reason:      l.Outdated,
 			}
 			if len(l.Change.DependsOn) > 0 {
 				link.DependsOn = l.Change.DependsOn[0].Number
 			}
 			report.Chain = append(report.Chain, link)
 		}
-		return outdated, output.JSON(out, report)
+		return output.JSON(out, report)
 	}
 
 	if len(chain.Links) == 1 {
 		_, err := fmt.Fprintf(out, "Change %d isn't in a relation chain: nothing is built on it, "+
 			"and it's built on its branch.\n", ch.Number)
-		return false, err
+		return err
 	}
-	rows := make([][]string, len(chain.Links))
-	for i, l := range chain.Links {
-		marker := ""
-		if l.Change.Number == ch.Number {
-			marker = "→"
-		}
-		note := ""
-		if l.Outdated != "" {
-			note = "needs a rebase: " + l.Outdated
-		}
-		rows[i] = []string{
-			marker, strconv.Itoa(l.Change.Number), strconv.Itoa(patchSetNumber(l.Change)),
-			changeStatus(l.Change), l.Change.Subject, note,
-		}
-	}
-	if err := output.Table(out, []string{"", "CHANGE", "PS", "STATUS", "SUBJECT", "NOTE"}, rows); err != nil {
-		return outdated, err
-	}
-	var b strings.Builder
-	if len(chain.Rebase) > 0 {
-		fmt.Fprintf(&b, "\nTo bring the chain up to date, rebase %s, in this order:\n",
-			plural(len(chain.Rebase), "change"))
-		for _, n := range chain.Rebase {
-			fmt.Fprintf(&b, "  gerrit change rebase %d\n", n)
-		}
-	}
-	for _, l := range chain.Links {
-		if l.ParentAbandoned {
-			b.WriteString("\n" + abandonedParentSteps(l.Change.Number, l.Parent.Number))
-		}
-	}
-	fmt.Fprint(cmd.ErrOrStderr(), b.String())
-	return outdated, nil
+	return output.Graph(out, chainGraph(chain, ch.Number, st.color(out)))
 }
+
+// chainGraph is the chain as a graph on its branch, with asked, the change asked for, marked.
+func chainGraph(chain gerrit.Chain, asked int, color bool) *output.GraphNode {
+	nodes := map[int]*output.GraphNode{}
+	for _, l := range chain.Links {
+		nodes[l.Change.Number] = chainNode(l, l.Change.Number == asked, color)
+	}
+	root := &output.GraphNode{Marker: "◆", Lines: []string{chain.Branch}}
+	// Links come newest first, so the first change built on a change is the one to keep in
+	// its column.
+	for _, l := range chain.Links {
+		parent := root
+		if l.Parent != nil {
+			parent = nodes[l.Parent.Number]
+		}
+		parent.Children = append(parent.Children, nodes[l.Change.Number])
+	}
+	return root
+}
+
+// chainStateColors are the colours of the chain's states, as ANSI text and background
+// colours: change view's for the statuses it has, and the web UI's Relation chain colours
+// for the rest.
+var chainStateColors = map[string]output.Color{
+	gerrit.StateMerged:              statusColors["Merged"],
+	gerrit.StateAbandoned:           statusColors["Abandoned"],
+	gerrit.StateWIP:                 statusColors["Work in Progress"],
+	gerrit.StateActive:              statusColors["Active"],
+	gerrit.StateNotCurrent:          notCurrentColor,
+	gerrit.StateMergedNotCurrent:    notCurrentColor,
+	gerrit.StateAbandonedNotCurrent: notCurrentColor,
+	gerrit.StateIndirect:            "30;102", // black on bright green
+	gerrit.StateSubmittable:         "97;42",  // white on green
+	mergeConflict:                   statusColors[mergeConflict],
+}
+
+const mergeConflict = "Merge Conflict"
+
+const notCurrentColor output.Color = "97;48;5;166" // white on orange
+
+// chainNode is a change in the graph: its subject, then its number and state.
+func chainNode(l gerrit.Link, asked, color bool) *output.GraphNode {
+	marker, subject := "○", l.Change.Subject
+	switch {
+	case asked:
+		marker, subject = "●", output.Paint(color, bold, subject)
+	case l.Change.Status == "ABANDONED":
+		subject = output.Paint(color, struckOut, subject)
+	}
+	if l.Change.Submittable {
+		subject += " " + output.Paint(color, output.Green, "✓")
+	}
+	number := strconv.Itoa(l.Change.Number) + " " + chainTags(l, color)
+	return &output.GraphNode{Marker: marker, Lines: []string{subject, number}}
+}
+
+// chainTags are the change's state and, when it conflicts with its branch, Merge Conflict
+// in place of Active: coloured chips, or in brackets without colour.
+func chainTags(l gerrit.Link, color bool) string {
+	var tags []string
+	if l.Change.Mergeable != nil && !*l.Change.Mergeable {
+		tags = append(tags, mergeConflict)
+	}
+	if l.State != gerrit.StateActive || len(tags) == 0 {
+		tags = append(tags, l.State)
+	}
+	if !color {
+		return "(" + strings.Join(tags, ", ") + ")"
+	}
+	for i, t := range tags {
+		tags[i] = output.Paint(true, chainStateColors[t], " "+t+" ")
+	}
+	return strings.Join(tags, " ")
+}
+
+// Text styles for the graph.
+const (
+	bold      output.Color = "1"
+	struckOut output.Color = "9;90"
+)
 
 // changeStatus is how the chain shows a change's status: open, wip, merged or abandoned.
 func changeStatus(ch gerrit.Change) string {
@@ -161,21 +216,4 @@ func changeStatus(ch gerrit.Change) string {
 	default:
 		return strings.ToLower(ch.Status)
 	}
-}
-
-func patchSetNumber(ch gerrit.Change) int {
-	if ch.CurrentPatchSet == nil {
-		return 0
-	}
-	return ch.CurrentPatchSet.Number
-}
-
-// abandonedParentSteps says how to move a change off an abandoned parent, which Gerrit
-// won't rebase it from.
-func abandonedParentSteps(change, parent int) string {
-	return fmt.Sprintf("Change %d is built on change %d, which is abandoned, so Gerrit won't rebase it.\n"+
-		"Restore change %d (gerrit change restore %d), or move change %d onto its branch locally:\n"+
-		"  gerrit checkout %d\n"+
-		"  git rebase --onto @{upstream} HEAD~1      # drops the abandoned change's commit\n"+
-		"  gerrit push\n", change, parent, parent, parent, change, change)
 }

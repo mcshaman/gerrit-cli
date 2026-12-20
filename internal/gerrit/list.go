@@ -52,9 +52,9 @@ func ListChanges(ctx context.Context, c Client, terms []string) ([]Change, error
 // or Not ready. Ready is known only for changes from ListChanges.
 func (ch Change) State() string {
 	switch {
-	case ch.Status == "MERGED":
+	case ch.Status == statusMerged:
 		return "Merged"
-	case ch.Status == "ABANDONED":
+	case ch.Status == statusAbandoned:
 		return "Abandoned"
 	case ch.WIP:
 		return "WIP"

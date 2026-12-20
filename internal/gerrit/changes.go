@@ -147,7 +147,7 @@ type Change struct {
 	// commit); NeededBy are the changes built on the current patch set.
 	DependsOn []Dependency `json:"dependsOn,omitempty"`
 	NeededBy  []Dependency `json:"neededBy,omitempty"`
-	// Submittable is filled in by ListChanges only.
+	// Submittable is filled in by ListChanges and RelationChain only.
 	Submittable bool `json:"submittable,omitempty"`
 	// Mergeable is filled in by GetChange, for open changes only: false when the change
 	// conflicts with its branch. It stays nil when the server doesn't compute mergeability
@@ -322,9 +322,9 @@ func markMergeable(changes, mergeable []Change, searchErr error) error {
 // they apply, or else Active. Merge Conflict needs Mergeable, which GetChange fills in.
 func (ch Change) Statuses() []string {
 	switch ch.Status {
-	case "MERGED":
+	case statusMerged:
 		return []string{"Merged"}
-	case "ABANDONED":
+	case statusAbandoned:
 		return []string{"Abandoned"}
 	}
 	var statuses []string
@@ -339,6 +339,12 @@ func (ch Change) Statuses() []string {
 	}
 	return statuses
 }
+
+// Values of Change.Status for closed changes.
+const (
+	statusMerged    = "MERGED"
+	statusAbandoned = "ABANDONED"
+)
 
 // AmbiguousError is returned when a Change-Id names several changes: one change can be
 // cherry-picked to other branches, or even projects, keeping its Change-Id.

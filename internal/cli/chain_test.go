@@ -3,19 +3,29 @@ package cli_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mcshaman/gerrit-cli/internal/cli"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
-	"github.com/mcshaman/gerrit-cli/internal/golden"
 )
 
 var dependencyArgs = []string{"query", "--format=JSON", "--current-patch-set", "--dependencies", "--"}
 
+// mergeableArgs looks for the open changes on project's main branch that merge.
+func mergeableArgs(project string) []string {
+	return []string{"query", "--format=JSON", "--", "project:" + project, "branch:main", "status:open", "is:mergeable"}
+}
+
+// submittableArgs looks for the open changes that can be submitted on project's main branch.
+func submittableArgs(project string) []string {
+	return []string{"query", "--format=JSON", "--", "project:" + project, "branch:main", "status:open", "is:submittable"}
+}
+
 // Change 10's Change-Id in the recorded chain fixtures: 10 is built on 9, and 9 on an old
-// patch set of 8.
+// patch set of 8. 11 is built on 9 beside 10, 12 on 11, and 13 on an old patch set of 10.
 const changeID10 = "Ic000010000000000000000000000000000000000"
 
 func chainEnv(t *testing.T) *env {
@@ -24,25 +34,92 @@ func chainEnv(t *testing.T) *env {
 	e.fake.Reply(fixture(t, "chain_top.json"), append(slices.Clone(dependencyArgs), "change:10")...)
 	e.fake.Reply(fixture(t, "chain_open.json"),
 		append(slices.Clone(dependencyArgs), "project:tools/cli", "branch:main", "status:open")...)
+	e.fake.Reply(fixture(t, "chain_submittable.json"), submittableArgs("tools/cli")...)
+	// The Docker Gerrit doesn't index whether changes merge, so this says it can't tell.
+	e.fake.Reply(fixture(t, "chain_mergeable.json"), mergeableArgs("tools/cli")...)
 	return e
+}
+
+func TestChangeChainMergeConflictREST(t *testing.T) {
+	// With an HTTP access token, each open change in the chain is asked about over REST.
+	e := chainEnv(t)
+	withToken(t)
+	for _, n := range []int{8, 9, 10, 11, 12, 13} {
+		e.fake.ReplyREST(fmt.Sprintf(`{"mergeable":%t}`, n != 11), fmt.Sprintf("changes/%d/revisions/current/mergeable", n))
+	}
+	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	if want := "│ │ 11 (Merge Conflict)\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
+		t.Errorf("chain = %q, want only %q", res.stdout, want)
+	}
+}
+
+func TestChangeChainMergeConflict(t *testing.T) {
+	e := chainEnv(t)
+	// Hand-written, as the Docker Gerrit can't tell: every open change merges but 12.
+	var merges strings.Builder
+	for _, n := range []int{8, 9, 10, 11, 13} {
+		fmt.Fprintf(&merges, `{"project":"tools/cli","branch":"main","number":%d,"status":"NEW","open":true}`+"\n", n)
+	}
+	e.fake.Reply(merges.String(), mergeableArgs("tools/cli")...)
+	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	if want := "│ │ 12 (Merge Conflict)\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
+		t.Errorf("chain = %q, want only %q", res.stdout, want)
+	}
+	e.color = true
+	res = e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	if want := "│ │ 12 \x1b[97;41m Merge Conflict \x1b[0m\n"; !strings.Contains(res.stdout, want) {
+		t.Errorf("chain in colour = %q, want %q", res.stdout, want)
+	}
+	res = e.mustRun(t, "", "change", "chain", "10", "--json", "--host", "review.example.com")
+	var report struct {
+		Chain []struct {
+			Number    int
+			Mergeable *bool
+			Reason    string
+		}
+		Rebase []int
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range report.Chain {
+		if l.Number == 12 && (l.Mergeable == nil || *l.Mergeable || l.Reason != "conflicts with branch main") {
+			t.Errorf("change 12 in --json = mergeable %v, reason %q, want false and the conflict", l.Mergeable, l.Reason)
+		}
+	}
+	if !slices.Contains(report.Rebase, 12) {
+		t.Errorf("rebase = %v, want 12 in it", report.Rebase)
+	}
 }
 
 func TestChangeChain(t *testing.T) {
 	e := chainEnv(t)
-	res := e.run(t, "change", "chain", "10", "--host", "review.example.com")
-	if code := cli.ExitCode(res.err); code != 1 || res.err.Error() != "exit status 1" {
-		t.Fatalf("exit code = %d (error %v), want 1 and nothing more to report", code, res.err)
+	// A chain that needs rebasing is still shown without an error.
+	res := e.mustRun(t, "change_chain", "change", "chain", "10", "--host", "review.example.com")
+	if res.stderr != "" {
+		t.Fatalf("stderr = %q, want nothing", res.stderr)
 	}
-	golden.Assert(t, "change_chain", []byte(res.stdout))
-	if want := "  gerrit change rebase 9\n  gerrit change rebase 10\n"; !strings.HasSuffix(res.stderr, want) {
-		t.Fatalf("stderr = %q, want the rebases of 9 then 10", res.stderr)
-	}
+	e.mustRun(t, "change_chain_json", "change", "chain", "10", "--json", "--host", "review.example.com")
+}
 
-	res = e.run(t, "change", "chain", "10", "--json", "--host", "review.example.com")
-	if cli.ExitCode(res.err) != 1 || res.stderr != "" {
-		t.Fatalf("chain --json: error %v, stderr %q; want exit 1 and nothing on stderr", res.err, res.stderr)
+func TestChangeChainColor(t *testing.T) {
+	e := chainEnv(t)
+	e.color = true
+	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	for _, want := range []string{
+		"● \x1b[1mPrint the usage\x1b[0m\n",             // the change asked for, in bold
+		"│ 8 \x1b[97;48;5;166m Not current \x1b[0m\n",   // 9 is built on its old patch set
+		"○ Parse the flags \x1b[32m✓\x1b[0m\n",          // approved, so submittable
+		"│ 13 \x1b[30;102m Indirect relation \x1b[0m\n", // on an old patch set of 10
+		"│ │ 12 \x1b[30;103m Active \x1b[0m\n",          // beside 10, in a column of its own
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("chain in colour = %q, want it to contain %q", res.stdout, want)
+		}
 	}
-	golden.Assert(t, "change_chain_json", []byte(res.stdout))
+	if res := e.mustRun(t, "", "change", "chain", "10", "--json", "--host", "review.example.com"); strings.Contains(res.stdout, "\x1b[") {
+		t.Errorf("chain --json = %q, want no colour", res.stdout)
+	}
 }
 
 func TestChangeChainCurrentChange(t *testing.T) {
@@ -51,7 +128,7 @@ func TestChangeChainCurrentChange(t *testing.T) {
 	e.git.HEAD = gitrepo.Head{Commit: "abc", ChangeID: changeID10}
 	e.fake.Reply(fixture(t, "chain_top.json"), append(slices.Clone(dependencyArgs), "change:"+changeID10)...)
 	res := e.run(t, "change", "chain", "--host", "review.example.com")
-	if cli.ExitCode(res.err) != 1 || !strings.Contains(res.stdout, "→  10") ||
+	if res.err != nil || !strings.Contains(res.stdout, "● Print the usage\n│ 10 (Active)\n") ||
 		!strings.Contains(res.stderr, "Change 10 (HEAD's Change-Id)") {
 		t.Fatalf("chain of HEAD's change: error %v, stdout %q, stderr %q", res.err, res.stdout, res.stderr)
 	}
@@ -61,6 +138,8 @@ func TestChangeChainAlone(t *testing.T) {
 	e := newEnv(t)
 	e.fake.Reply(fixture(t, "change_current.json"), append(slices.Clone(dependencyArgs), "change:1")...)
 	e.fake.Reply(fixture(t, "changes.json"), append(slices.Clone(dependencyArgs), "project:demo", "branch:main", "status:open")...)
+	e.fake.Reply("", submittableArgs("demo")...)
+	e.fake.Reply(fixture(t, "change_mergeable.json"), mergeableArgs("demo")...)
 	res := e.mustRun(t, "", "change", "chain", "1", "--host", "review.example.com")
 	if !strings.Contains(res.stdout, "isn't in a relation chain") {
 		t.Fatalf("chain of a change on its own = %q", res.stdout)
@@ -77,10 +156,11 @@ func TestChangeChainAbandonedParent(t *testing.T) {
 	e.fake.Reply(top, append(slices.Clone(dependencyArgs), "change:3")...)
 	e.fake.Reply(top, append(slices.Clone(dependencyArgs), "project:demo", "branch:main", "status:open")...)
 	e.fake.Reply(parent, append(slices.Clone(dependencyArgs), "change:2")...)
-	res := e.run(t, "change", "chain", "3", "--host", "review.example.com")
-	if cli.ExitCode(res.err) != 1 || strings.Contains(res.stderr, "gerrit change rebase") ||
-		!strings.Contains(res.stderr, "git rebase --onto @{upstream} HEAD~1") {
-		t.Fatalf("chain with an abandoned parent: error %v, stderr %q; want the local steps", res.err, res.stderr)
+	e.fake.Reply("", submittableArgs("demo")...)
+	e.fake.Reply(fixture(t, "change_mergeable.json"), mergeableArgs("demo")...)
+	res := e.mustRun(t, "", "change", "chain", "3", "--host", "review.example.com")
+	if want := "● On top\n│ 3 (Active)\n○ Dropped\n│ 2 (Abandoned)\n◆ main\n"; res.stdout != want {
+		t.Fatalf("chain with an abandoned parent = %q, want %q", res.stdout, want)
 	}
 }
 
@@ -89,8 +169,8 @@ func TestChangeChainErrors(t *testing.T) {
 	e.fake.Fail(errors.New("down"), append(slices.Clone(dependencyArgs), "project:tools/cli", "branch:main", "status:open")...)
 	for _, args := range [][]string{{"10"}, {"10", "11"}, {"10", "--bogus"}} {
 		res := e.run(t, append([]string{"change", "chain", "--host", "review.example.com"}, args...)...)
-		if cli.ExitCode(res.err) != 2 {
-			t.Errorf("chain %q: exit %d (error %v), want 2", args, cli.ExitCode(res.err), res.err)
+		if cli.ExitCode(res.err) != 1 {
+			t.Errorf("chain %q: exit %d (error %v), want 1", args, cli.ExitCode(res.err), res.err)
 		}
 	}
 }
