@@ -156,12 +156,17 @@ func TestSubmit(t *testing.T) {
 
 func TestRelationChain(t *testing.T) {
 	// The seeded chain in tools/cli: 10 on 9, and 9 on patch set 1 of 8, which is at 2.
-	code, out, stderr := gerritExit(t, "change", "chain", "10")
-	if code != 1 || !strings.Contains(out, "built on patch set 1 of change 8, which is now at 2") {
-		t.Fatalf("chain of 10: exit %d, %q; want 9 flagged", code, out)
-	}
-	if !strings.HasSuffix(stderr, "  gerrit change rebase 9\n  gerrit change rebase 10\n") {
-		t.Fatalf("chain of 10: stderr %q, want the rebases of 9 then 10", stderr)
+	// Beside 10, 11 on 9 and 12 on 11; and 13 on patch set 1 of 10, which is at 2.
+	out := gerrit(t, "change", "chain", "10")
+	for _, want := range []string{
+		"● Print the usage\n│ 10 (Active)\n",
+		"│ 13 (Indirect relation)\n",
+		"│ ○ Add a --verbose flag\n│ │ 11 (Active)\n├─╯\n",
+		"○ Parse the flags ✓\n│ 8 (Not current)\n◆ main\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("chain of 10 = %q, want it to contain %q", out, want)
+		}
 	}
 	nine := decode[struct {
 		DependsOn []struct {
@@ -173,10 +178,20 @@ func TestRelationChain(t *testing.T) {
 		t.Fatalf("change view 9 --json dependsOn = %+v, want patch set 1 of 8, not current", nine.DependsOn)
 	}
 
-	// Doing what it says brings the chain up to date.
-	gerrit(t, "change", "rebase", "9")
-	gerrit(t, "change", "rebase", "10")
-	if code, out, _ := gerritExit(t, "change", "chain", "8"); code != 0 || strings.Contains(out, "needs a rebase") {
-		t.Fatalf("chain after the rebases: exit %d, %q; want it up to date", code, out)
+	// Rebasing what --json lists, in order, brings the chain up to date.
+	type report struct{ Rebase []int }
+	rebase := decode[report](t, gerrit(t, "change", "chain", "10", "--json")).Rebase
+	if want := []int{9, 10, 13, 11, 12}; !slices.Equal(rebase, want) {
+		t.Fatalf("chain of 10 --json rebase = %v, want %v", rebase, want)
+	}
+	for _, n := range rebase {
+		gerrit(t, "change", "rebase", strconv.Itoa(n))
+	}
+	if rebase := decode[report](t, gerrit(t, "change", "chain", "8", "--json")).Rebase; len(rebase) != 0 {
+		t.Fatalf("chain after the rebases: rebase = %v, want none", rebase)
+	}
+	out = gerrit(t, "change", "chain", "8")
+	if strings.Contains(out, "Not current") || strings.Contains(out, "Indirect relation") {
+		t.Fatalf("chain after the rebases = %q, want it up to date", out)
 	}
 }

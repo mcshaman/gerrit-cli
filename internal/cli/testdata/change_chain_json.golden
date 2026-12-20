@@ -1,12 +1,54 @@
 {
   "change": 10,
+  "branch": "main",
   "chain": [
     {
-      "number": 10,
+      "number": 13,
       "patchSet": 1,
+      "status": "open",
+      "subject": "Colour the usage",
+      "dependsOn": 10,
+      "inLine": false,
+      "state": "Indirect relation",
+      "submittable": false,
+      "mergeable": null,
+      "outdated": true,
+      "reason": "built on patch set 1 of change 10, which is now at 2"
+    },
+    {
+      "number": 10,
+      "patchSet": 2,
       "status": "open",
       "subject": "Print the usage",
       "dependsOn": 9,
+      "inLine": true,
+      "state": "Active",
+      "submittable": false,
+      "mergeable": null,
+      "outdated": false
+    },
+    {
+      "number": 12,
+      "patchSet": 1,
+      "status": "open",
+      "subject": "Document the exit codes",
+      "dependsOn": 11,
+      "inLine": false,
+      "state": "Active",
+      "submittable": false,
+      "mergeable": null,
+      "outdated": false
+    },
+    {
+      "number": 11,
+      "patchSet": 1,
+      "status": "open",
+      "subject": "Add a --verbose flag",
+      "dependsOn": 9,
+      "inLine": false,
+      "state": "Active",
+      "submittable": false,
+      "mergeable": null,
       "outdated": false
     },
     {
@@ -15,19 +57,30 @@
       "status": "open",
       "subject": "Validate the flags",
       "dependsOn": 8,
+      "inLine": true,
+      "state": "Active",
+      "submittable": false,
+      "mergeable": null,
       "outdated": true,
       "reason": "built on patch set 1 of change 8, which is now at 2"
     },
     {
       "number": 8,
-      "patchSet": 2,
+      "patchSet": 1,
       "status": "open",
       "subject": "Parse the flags",
+      "inLine": true,
+      "state": "Not current",
+      "submittable": true,
+      "mergeable": null,
       "outdated": false
     }
   ],
   "rebase": [
     9,
-    10
+    10,
+    13,
+    11,
+    12
   ]
 }

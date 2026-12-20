@@ -31,7 +31,7 @@ Find, inspect and update changes
 
 * [gerrit](gerrit.md)	 - Work with Gerrit code review from the command line
 * [gerrit change abandon](gerrit_change_abandon.md)	 - Abandon a change
-* [gerrit change chain](gerrit_change_chain.md)	 - Show the stack of changes a change belongs to, and which need a rebase
+* [gerrit change chain](gerrit_change_chain.md)	 - Show the changes a change is built on and the ones built beside and on it
 * [gerrit change checkout](gerrit_change_checkout.md)	 - Fetch a change and switch to it in a local branch
 * [gerrit change conflicts](gerrit_change_conflicts.md)	 - Check whether a change merges cleanly into its branch
 * [gerrit change list](gerrit_change_list.md)	 - List changes
