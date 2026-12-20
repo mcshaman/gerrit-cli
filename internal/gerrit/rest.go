@@ -86,14 +86,13 @@ const submitOptions = "o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUN
 func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, error) {
 	var (
 		wg           sync.WaitGroup
-		mergeable    []byte
+		merges       bool
 		mergeableErr error
 	)
-	id := strconv.Itoa(change)
 	wg.Go(func() {
-		mergeable, mergeableErr = r.Get(ctx, "changes/"+id+"/revisions/current/mergeable")
+		merges, mergeableErr = Mergeable(ctx, r, change)
 	})
-	body, err := r.Get(ctx, "changes/"+id+"?"+submitOptions)
+	body, err := r.Get(ctx, "changes/"+strconv.Itoa(change)+"?"+submitOptions)
 	wg.Wait()
 	if err != nil {
 		return SubmitStatus{}, fmt.Errorf("get the submit requirements of change %d: %w", change, err)
@@ -104,19 +103,30 @@ func GetSubmitStatus(ctx context.Context, r REST, change int) (SubmitStatus, err
 	}
 
 	status := ch.submitStatus()
+	// Gerrit refuses to say for a closed change.
 	if ch.Status == "NEW" {
 		if mergeableErr != nil {
-			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: %w", change, mergeableErr)
+			return SubmitStatus{}, mergeableErr
 		}
-		var m struct {
-			Mergeable bool `json:"mergeable"`
-		}
-		if err := json.Unmarshal(mergeable, &m); err != nil {
-			return SubmitStatus{}, fmt.Errorf("check whether change %d merges: unexpected reply: %w", change, err)
-		}
-		status.Mergeable = &m.Mergeable
+		status.Mergeable = &merges
 	}
 	return status, nil
+}
+
+// Mergeable reports whether the current patch set of change, an open one, merges into its
+// branch without conflicts.
+func Mergeable(ctx context.Context, r REST, change int) (bool, error) {
+	body, err := r.Get(ctx, "changes/"+strconv.Itoa(change)+"/revisions/current/mergeable")
+	if err != nil {
+		return false, fmt.Errorf("check whether change %d merges: %w", change, err)
+	}
+	var m struct {
+		Mergeable bool `json:"mergeable"`
+	}
+	if err := json.Unmarshal(body, &m); err != nil {
+		return false, fmt.Errorf("check whether change %d merges: unexpected reply: %w", change, err)
+	}
+	return m.Mergeable, nil
 }
 
 // maxPerRequest is how many changes GetSubmitStatuses asks for at once, which keeps the

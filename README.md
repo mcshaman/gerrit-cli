@@ -153,7 +153,7 @@ gerrit change list --reviewer self -A        # changes you review, in every proj
 gerrit change list --status merged -n 10     # recently merged
 gerrit change list -A owner:alice -is:wip    # any Gerrit search operator; Tab completes them
 gerrit change view 12345                     # status, votes, files, latest comments
-gerrit change chain                          # the stack you're on, and which changes need a rebase
+gerrit change chain                          # the stack you're on, and what's built beside it
 gerrit group members "Release Team"
 
 gerrit review 12345 -l Code-Review=+2 -m "Nice work"   # vote and comment on the current patch set
@@ -201,9 +201,14 @@ work at the top level. Every command has examples in `--help`, and the full refe
   web UI's "Merge Conflict" label does, following the project's submit settings. It needs a
   clone and git 2.38 or later, leaves your working tree alone, and exits 0 (clean), 1
   (conflicts or needs a rebase) or 2 (couldn't check).
-- **`change chain`** shows the stack a change is in, marks changes built on a replaced patch
-  set ("Not current" in the web UI), lists the `change rebase` commands that fix it, and exits
-  1 when any are needed.
+- **`change chain`** draws the stack a change is in as a graph, newest first, down to its
+  branch, like `git log --graph`: the changes it is built on, and every open change built on
+  it or beside it (including on an older patch set of the merged change at the bottom), each
+  branch in a column of its own. Each change shows its subject, its
+  number and what the web UI's Relation chain says about it, in its colours: Not current
+  (the chain is built on a replaced patch set), Indirect relation, Merge Conflict (it needs
+  a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active. `--json`
+  lists the `change rebase`s that bring it up to date.
 - **Read commands** take `--json`. **Write commands** take `--dry-run`, which prints the ssh
   or git command instead of running it; `change abandon` and `change submit` ask first
   (`--yes` skips that).
