@@ -1,20 +1,32 @@
 ## gerrit change chain
 
-Show the stack of changes a change belongs to, and which need a rebase
+Show the changes a change is built on and the ones built beside and on it
 
 ### Synopsis
 
-Shows the relation chain a change belongs to, newest first, as the web UI does:
-the open changes built on it, and the ones it is built on down to the branch.
-A change built on a patch set its parent has since replaced ("Not current" in
-the web UI), or on an abandoned change, is marked as needing a rebase, and the
-rebases that bring the chain up to date are listed in order.
+Draws the relation chain a change belongs to as a graph, newest first, down to
+its branch: the changes it is built on (marked ○, the change itself ●), and every
+open change built on it or on one of the open changes below it, or on an older
+patch set of the merged change at the bottom, each branch in a column of its own.
+Each change shows its subject, then its number and what the web UI's Relation
+chain says about it, in its colours:
+
+  Not current         the chain is built on a patch set the change has replaced
+                      (also "Merged, not current" and "Abandoned, not current")
+  Indirect relation   built on a patch set the chain isn't made of, such as an
+                      older one of the change below it
+  Merge Conflict      it can't be merged into its branch until it's rebased; shown
+                      before the state, and in place of Active
+  Merged, Abandoned, WIP, Submittable (also marked ✓) or Active
+
+Merge Conflict needs the server to support the is:mergeable search, or an HTTP
+access token (see `gerrit --help`): with one, it asks Gerrit's REST API about
+each open change in the chain. If the token is set but the REST API can't be
+reached with it, it stops with the error.
 
 Without a change, it uses the one HEAD belongs to (the Change-Id in its commit
-message).
-
-Exit status: 0 when the chain is up to date, 1 when a change needs a rebase,
-2 when the chain couldn't be read.
+message). With --json, "rebase" lists the changes to rebase, in order, to bring
+the chain up to date.
 
 ```
 gerrit change chain [<number|Change-Id>] [flags]

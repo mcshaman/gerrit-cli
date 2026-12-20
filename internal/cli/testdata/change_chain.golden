@@ -1,4 +1,14 @@
-   CHANGE  PS  STATUS  SUBJECT             NOTE
-→  10      1   open    Print the usage
-   9       1   open    Validate the flags  needs a rebase: built on patch set 1 of change 8, which is now at 2
-   8       2   open    Parse the flags
+○ Colour the usage
+│ 13 (Indirect relation)
+● Print the usage
+│ 10 (Active)
+│ ○ Document the exit codes
+│ │ 12 (Active)
+│ ○ Add a --verbose flag
+│ │ 11 (Active)
+├─╯
+○ Validate the flags
+│ 9 (Active)
+○ Parse the flags ✓
+│ 8 (Not current)
+◆ main
