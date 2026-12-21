@@ -131,7 +131,8 @@ Like git, `gerrit` shows long output through a pager when it prints to a termina
 list`, `change view`, `change chain`, `project list`, `group list` and `group members` do so
 by default. `--pager` pages any command's output and `--no-pager` turns paging off, for one
 command. `less` gets `LESS=FRX` unless you set `LESS`, so output that fits on the screen
-is printed as usual and keeps its colour.
+is printed as usual and keeps its colour. The pager starts with the first output, so an error
+before then, such as an unreachable server, shows without one.
 
 | Config file | Environment                  | Default                                                 |
 | ----------- | ---------------------------- | ------------------------------------------------------- |
