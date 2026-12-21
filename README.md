@@ -155,6 +155,7 @@ gerrit change list --status merged -n 10     # recently merged
 gerrit change list -A owner:alice -is:wip    # any Gerrit search operator; Tab completes them
 gerrit change view 12345                     # status, votes, files, latest comments
 gerrit change chain                          # the stack you're on, and what's built beside it
+gerrit change chain --owner self             # ... with only the side branches that have your changes
 gerrit group members "Release Team"
 
 gerrit review 12345 -l Code-Review=+2 -m "Nice work"   # vote and comment on the current patch set
@@ -208,8 +209,10 @@ work at the top level. Every command has examples in `--help`, and the full refe
   branch in a column of its own. Each change shows its subject, its
   number and what the web UI's Relation chain says about it, in its colours: Not current
   (the chain is built on a replaced patch set), Indirect relation, Merge Conflict (it needs
-  a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active. `--json`
-  lists the `change rebase`s that bring it up to date.
+  a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active, then its
+  owner. `--owner self` (or any account) leaves out the side branches with none of that
+  account's changes and greys out the others' changes in the line. `--json` lists the
+  `change rebase`s that bring it up to date.
 - **Read commands** take `--json`. **Write commands** take `--dry-run`, which prints the ssh
   or git command instead of running it; `change abandon` and `change submit` ask first
   (`--yes` skips that).

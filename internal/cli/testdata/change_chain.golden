@@ -1,14 +1,14 @@
 ○ Colour the usage
-│ 13 (Indirect relation)
+│ 13 (Indirect relation) Administrator
 ● Print the usage
-│ 10 (Active)
+│ 10 (Active) Administrator
 │ ○ Document the exit codes
-│ │ 12 (Active)
+│ │ 12 (Active) Administrator
 │ ○ Add a --verbose flag
-│ │ 11 (Active)
+│ │ 11 (Active) Administrator
 ├─╯
 ○ Validate the flags
-│ 9 (Active)
+│ 9 (Active) Administrator
 ○ Parse the flags ✓
-│ 8 (Not current)
+│ 8 (Not current) Administrator
 ◆ main

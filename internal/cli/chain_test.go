@@ -40,6 +40,75 @@ func chainEnv(t *testing.T) *env {
 	return e
 }
 
+// ownerArgs looks for the changes of the recorded chain that owner owns.
+func ownerArgs(owner string) []string {
+	return []string{"query", "--format=JSON", "--", "(", "change:13 OR change:10 OR change:12 OR change:11 OR change:9 OR change:8", ")", "owner:" + owner}
+}
+
+// chainLines are the lines of the recorded chain_open.json for the changes numbers.
+func chainLines(t *testing.T, numbers ...int) string {
+	t.Helper()
+	var b strings.Builder
+	for line := range strings.Lines(fixture(t, "chain_open.json")) {
+		for _, n := range numbers {
+			if strings.Contains(line, fmt.Sprintf(`,"number":%d,"subject":`, n)) {
+				b.WriteString(line)
+			}
+		}
+	}
+	return b.String()
+}
+
+func TestChangeChainOwner(t *testing.T) {
+	e := chainEnv(t)
+	// The seed makes every change as admin, so these are picked from the recorded ones: alice
+	// owns 11 and 12, the branch beside 10.
+	e.fake.Reply(chainLines(t, 11, 12), ownerArgs("alice")...)
+	res := e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--host", "review.example.com")
+	want := "● Print the usage\n│ 10 (Active) Administrator\n│ ○ Document the exit codes\n│ │ 12 (Active) Administrator\n" +
+		"│ ○ Add a --verbose flag\n│ │ 11 (Active) Administrator\n├─╯\n○ Validate the flags\n"
+	if !strings.HasPrefix(res.stdout, want) {
+		t.Errorf("chain --owner alice = %q, want it to start %q, without 13", res.stdout, want)
+	}
+
+	e.color = true
+	res = e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--host", "review.example.com")
+	for _, want := range []string{
+		"● \x1b[1;90mPrint the usage\x1b[0m\n", // the change asked for, someone else's
+		"○ \x1b[90mValidate the flags\x1b[0m\n",
+		"│ ○ Add a --verbose flag\n",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("chain --owner alice in colour = %q, want %q", res.stdout, want)
+		}
+	}
+
+	res = e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--json", "--host", "review.example.com")
+	var report struct {
+		Chain []struct {
+			Number       int
+			Owner        struct{ Username string }
+			OwnedByOwner *bool
+		}
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Chain) != 5 {
+		t.Errorf("chain --json has %d changes, want 5, without 13", len(report.Chain))
+	}
+	for _, l := range report.Chain {
+		if l.OwnedByOwner == nil || *l.OwnedByOwner != (l.Number == 11 || l.Number == 12) || l.Owner.Username != "admin" {
+			t.Errorf("change %d in --json: ownedByOwner %v, owner %q", l.Number, l.OwnedByOwner, l.Owner.Username)
+		}
+	}
+
+	e.fake.Fail(errors.New("down"), ownerArgs("bob")...)
+	if res := e.run(t, "change", "chain", "10", "--owner", "bob", "--host", "review.example.com"); res.err == nil {
+		t.Error("chain --owner with the query failing: error = nil")
+	}
+}
+
 func TestChangeChainMergeConflictREST(t *testing.T) {
 	// With an HTTP access token, each open change in the chain is asked about over REST.
 	e := chainEnv(t)
@@ -48,7 +117,7 @@ func TestChangeChainMergeConflictREST(t *testing.T) {
 		e.fake.ReplyREST(fmt.Sprintf(`{"mergeable":%t}`, n != 11), fmt.Sprintf("changes/%d/revisions/current/mergeable", n))
 	}
 	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
-	if want := "│ │ 11 (Merge Conflict)\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
+	if want := "│ │ 11 (Merge Conflict) Administrator\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
 		t.Errorf("chain = %q, want only %q", res.stdout, want)
 	}
 }
@@ -62,12 +131,12 @@ func TestChangeChainMergeConflict(t *testing.T) {
 	}
 	e.fake.Reply(merges.String(), mergeableArgs("tools/cli")...)
 	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
-	if want := "│ │ 12 (Merge Conflict)\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
+	if want := "│ │ 12 (Merge Conflict) Administrator\n"; !strings.Contains(res.stdout, want) || strings.Count(res.stdout, "Merge Conflict") != 1 {
 		t.Errorf("chain = %q, want only %q", res.stdout, want)
 	}
 	e.color = true
 	res = e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
-	if want := "│ │ 12 \x1b[97;41m Merge Conflict \x1b[0m\n"; !strings.Contains(res.stdout, want) {
+	if want := "│ │ 12 \x1b[97;41m Merge Conflict \x1b[0m \x1b[90mAdministrator\x1b[0m\n"; !strings.Contains(res.stdout, want) {
 		t.Errorf("chain in colour = %q, want %q", res.stdout, want)
 	}
 	res = e.mustRun(t, "", "change", "chain", "10", "--json", "--host", "review.example.com")
@@ -107,11 +176,11 @@ func TestChangeChainColor(t *testing.T) {
 	e.color = true
 	res := e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
 	for _, want := range []string{
-		"● \x1b[1mPrint the usage\x1b[0m\n",             // the change asked for, in bold
-		"│ 8 \x1b[97;48;5;166m Not current \x1b[0m\n",   // 9 is built on its old patch set
-		"○ Parse the flags \x1b[32m✓\x1b[0m\n",          // approved, so submittable
-		"│ 13 \x1b[30;102m Indirect relation \x1b[0m\n", // on an old patch set of 10
-		"│ │ 12 \x1b[30;103m Active \x1b[0m\n",          // beside 10, in a column of its own
+		"● \x1b[1mPrint the usage\x1b[0m\n",                                          // the change asked for, in bold
+		"│ 8 \x1b[97;48;5;166m Not current \x1b[0m \x1b[90mAdministrator\x1b[0m\n",   // 9 is built on its old patch set
+		"○ Parse the flags \x1b[32m✓\x1b[0m\n",                                       // approved, so submittable
+		"│ 13 \x1b[30;102m Indirect relation \x1b[0m \x1b[90mAdministrator\x1b[0m\n", // on an old patch set of 10
+		"│ │ 12 \x1b[30;103m Active \x1b[0m \x1b[90mAdministrator\x1b[0m\n",          // beside 10, in a column of its own
 	} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("chain in colour = %q, want it to contain %q", res.stdout, want)
@@ -128,7 +197,7 @@ func TestChangeChainCurrentChange(t *testing.T) {
 	e.git.HEAD = gitrepo.Head{Commit: "abc", ChangeID: changeID10}
 	e.fake.Reply(fixture(t, "chain_top.json"), append(slices.Clone(dependencyArgs), "change:"+changeID10)...)
 	res := e.run(t, "change", "chain", "--host", "review.example.com")
-	if res.err != nil || !strings.Contains(res.stdout, "● Print the usage\n│ 10 (Active)\n") ||
+	if res.err != nil || !strings.Contains(res.stdout, "● Print the usage\n│ 10 (Active) Administrator\n") ||
 		!strings.Contains(res.stderr, "Change 10 (HEAD's Change-Id)") {
 		t.Fatalf("chain of HEAD's change: error %v, stdout %q, stderr %q", res.err, res.stdout, res.stderr)
 	}
