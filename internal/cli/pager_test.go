@@ -139,6 +139,17 @@ func TestPagerKeepsColour(t *testing.T) {
 	}
 }
 
+func TestPagerNotBeforeOutput(t *testing.T) {
+	// A command that fails before printing anything shows its error without a pager, and
+	// one that prints nothing starts none.
+	e := newEnv(t)
+	e.terminal = true
+	e.fake.Fail(errors.New("connection refused"), "ls-projects", "--format", "JSON")
+	if res := e.run(t, "project", "list", "--host", "review"); res.err == nil || len(e.pagers) != 0 {
+		t.Fatalf("error = %v, pagers started = %q, want the error and no pager", res.err, e.pagers)
+	}
+}
+
 func TestPagerStartError(t *testing.T) {
 	e := newEnv(t)
 	e.terminal = true
