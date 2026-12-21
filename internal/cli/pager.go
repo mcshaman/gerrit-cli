@@ -36,7 +36,8 @@ func (st *state) pageOutput(root *cobra.Command) {
 }
 
 // withPager runs run, with cmd's output through the pager when it should be paged, and waits
-// for the user to quit the pager before returning.
+// for the user to quit the pager before returning. The pager starts at the first output, so
+// a command that fails before printing anything shows its error without a pager in the way.
 func (st *state) withPager(cmd *cobra.Command, run func() error) error {
 	if st.usePager && st.noPager {
 		return errors.New("--pager and --no-pager contradict each other: pass one")
@@ -45,17 +46,45 @@ func (st *state) withPager(cmd *cobra.Command, run func() error) error {
 	if !st.wantPager(cmd, out) {
 		return run()
 	}
-	p, err := st.deps.StartPager(st.pager, out, cmd.ErrOrStderr())
-	if err != nil {
-		return err
-	}
+	p := &lazyPager{start: func() (io.WriteCloser, error) {
+		return st.deps.StartPager(st.pager, out, cmd.ErrOrStderr())
+	}}
 	st.paged, st.pagedOut = p, out
 	cmd.SetOut(p)
 	runErr := run()
 	closeErr := p.Close()
 	cmd.SetOut(out)
 	st.paged, st.pagedOut = nil, nil
+	if p.err != nil {
+		// The command's output went nowhere; whatever it made of that is beside the point.
+		return p.err
+	}
 	return errors.Join(runErr, closeErr)
+}
+
+// lazyPager is a pager that start runs at the first write.
+type lazyPager struct {
+	start func() (io.WriteCloser, error)
+	pager io.WriteCloser
+	err   error // why the pager didn't start
+}
+
+func (l *lazyPager) Write(b []byte) (int, error) {
+	if l.pager == nil && l.err == nil {
+		l.pager, l.err = l.start()
+	}
+	if l.err != nil {
+		return 0, l.err
+	}
+	return l.pager.Write(b)
+}
+
+// Close waits for the user to quit the pager, if it started.
+func (l *lazyPager) Close() error {
+	if l.pager == nil {
+		return nil
+	}
+	return l.pager.Close()
 }
 
 // wantPager reports whether cmd's output to out should be paged: when the command or
