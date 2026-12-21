@@ -8,8 +8,8 @@ Draws the relation chain a change belongs to as a graph, newest first, down to
 its branch: the changes it is built on (marked ○, the change itself ●), and every
 open change built on it or on one of the open changes below it, or on an older
 patch set of the merged change at the bottom, each branch in a column of its own.
-Each change shows its subject, then its number and what the web UI's Relation
-chain says about it, in its colours:
+Each change shows its subject, then its number, what the web UI's Relation chain
+says about it, in its colours, and its owner:
 
   Not current         the chain is built on a patch set the change has replaced
                       (also "Merged, not current" and "Abandoned, not current")
@@ -24,6 +24,9 @@ access token (see `gerrit --help`): with one, it asks Gerrit's REST API about
 each open change in the chain. If the token is set but the REST API can't be
 reached with it, it stops with the error.
 
+--owner leaves out the side branches with none of the account's changes, and
+greys out the others' changes in the line, which stays whole down to the branch.
+
 Without a change, it uses the one HEAD belongs to (the Change-Id in its commit
 message). With --json, "rebase" lists the changes to rebase, in order, to bring
 the chain up to date.
@@ -37,14 +40,16 @@ gerrit change chain [<number|Change-Id>] [flags]
 ```
   gerrit change chain
   gerrit change chain 12345
+  gerrit change chain 12345 --owner self
   gerrit change chain 12345 --json
 ```
 
 ### Options
 
 ```
-  -h, --help   help for chain
-      --json   print JSON
+  -h, --help           help for chain
+      --json           print JSON
+  -o, --owner string   only side branches with changes owned by this account ("self" for you)
 ```
 
 ### Options inherited from parent commands

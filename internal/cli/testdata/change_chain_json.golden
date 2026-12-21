@@ -7,6 +7,11 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Colour the usage",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "dependsOn": 10,
       "inLine": false,
       "state": "Indirect relation",
@@ -20,6 +25,11 @@
       "patchSet": 2,
       "status": "open",
       "subject": "Print the usage",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "dependsOn": 9,
       "inLine": true,
       "state": "Active",
@@ -32,6 +42,11 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Document the exit codes",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "dependsOn": 11,
       "inLine": false,
       "state": "Active",
@@ -44,6 +59,11 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Add a --verbose flag",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "dependsOn": 9,
       "inLine": false,
       "state": "Active",
@@ -56,6 +76,11 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Validate the flags",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "dependsOn": 8,
       "inLine": true,
       "state": "Active",
@@ -69,6 +94,11 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Parse the flags",
+      "owner": {
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "username": "admin"
+      },
       "inLine": true,
       "state": "Not current",
       "submittable": true,

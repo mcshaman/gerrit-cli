@@ -13,7 +13,10 @@ import (
 )
 
 func newChangeChainCmd(st *state) *cobra.Command {
-	var asJSON bool
+	var (
+		asJSON bool
+		owner  string
+	)
 	cmd := &cobra.Command{
 		Use:   "chain [<number|Change-Id>]",
 		Short: "Show the changes a change is built on and the ones built beside and on it",
@@ -21,8 +24,8 @@ func newChangeChainCmd(st *state) *cobra.Command {
 			"its branch: the changes it is built on (marked ○, the change itself ●), and every\n" +
 			"open change built on it or on one of the open changes below it, or on an older\n" +
 			"patch set of the merged change at the bottom, each branch in a column of its own.\n" +
-			"Each change shows its subject, then its number and what the web UI's Relation\n" +
-			"chain says about it, in its colours:\n\n" +
+			"Each change shows its subject, then its number, what the web UI's Relation chain\n" +
+			"says about it, in its colours, and its owner:\n\n" +
 			"  Not current         the chain is built on a patch set the change has replaced\n" +
 			"                      (also \"Merged, not current\" and \"Abandoned, not current\")\n" +
 			"  Indirect relation   built on a patch set the chain isn't made of, such as an\n" +
@@ -34,19 +37,25 @@ func newChangeChainCmd(st *state) *cobra.Command {
 			"access token (see `gerrit --help`): with one, it asks Gerrit's REST API about\n" +
 			"each open change in the chain. If the token is set but the REST API can't be\n" +
 			"reached with it, it stops with the error.\n\n" +
+			"--owner leaves out the side branches with none of the account's changes, and\n" +
+			"greys out the others' changes in the line, which stays whole down to the branch.\n\n" +
 			"Without a change, it uses the one HEAD belongs to (the Change-Id in its commit\n" +
 			"message). With --json, \"rebase\" lists the changes to rebase, in order, to bring\n" +
 			"the chain up to date.",
 		Example: "  gerrit change chain\n" +
 			"  gerrit change chain 12345\n" +
+			"  gerrit change chain 12345 --owner self\n" +
 			"  gerrit change chain 12345 --json",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return st.showChain(cmd, args, asJSON)
+			return st.showChain(cmd, args, owner, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	cmd.Flags().StringVarP(&owner, "owner", "o", "",
+		`only side branches with changes owned by this account ("self" for you)`)
+	_ = cmd.RegisterFlagCompletionFunc("owner", st.complete(completion.Accounts, nil))
 	return cmd
 }
 
@@ -59,22 +68,26 @@ type chainJSON struct {
 }
 
 type chainLink struct {
-	Number      int    `json:"number"`
-	PatchSet    int    `json:"patchSet"`
-	Status      string `json:"status"`
-	Subject     string `json:"subject"`
-	DependsOn   int    `json:"dependsOn,omitempty"`
-	InLine      bool   `json:"inLine"`
-	State       string `json:"state"`
-	Submittable bool   `json:"submittable"`
+	Number   int            `json:"number"`
+	PatchSet int            `json:"patchSet"`
+	Status   string         `json:"status"`
+	Subject  string         `json:"subject"`
+	Owner    gerrit.Account `json:"owner"`
+	// OwnedByOwner says whether --owner's account owns the change; left out without it.
+	OwnedByOwner *bool  `json:"ownedByOwner,omitempty"`
+	DependsOn    int    `json:"dependsOn,omitempty"`
+	InLine       bool   `json:"inLine"`
+	State        string `json:"state"`
+	Submittable  bool   `json:"submittable"`
 	// Mergeable is null for a closed change, or when the server doesn't support is:mergeable.
 	Mergeable *bool  `json:"mergeable"`
 	Outdated  bool   `json:"outdated"`
 	Reason    string `json:"reason,omitempty"`
 }
 
-// showChain prints the relation chain of the change args name.
-func (st *state) showChain(cmd *cobra.Command, args []string, asJSON bool) error {
+// showChain prints the relation chain of the change args name; with owner, only the side
+// branches with changes that account owns.
+func (st *state) showChain(cmd *cobra.Command, args []string, owner string, asJSON bool) error {
 	c, err := st.client()
 	if err != nil {
 		return err
@@ -91,46 +104,69 @@ func (st *state) showChain(cmd *cobra.Command, args []string, asJSON bool) error
 	if err != nil {
 		return err
 	}
+	alone := len(chain.Links) == 1
+	var owned map[int]bool
+	if owner != "" {
+		numbers := make([]int, len(chain.Links))
+		for i, l := range chain.Links {
+			numbers[i] = l.Change.Number
+		}
+		if owned, err = gerrit.OwnedBy(cmd.Context(), c, owner, numbers); err != nil {
+			return err
+		}
+		chain = chain.Only(func(l gerrit.Link) bool { return owned[l.Change.Number] })
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
-		report := chainJSON{Change: ch.Number, Branch: chain.Branch, Rebase: chain.Rebase}
-		if report.Rebase == nil {
-			report.Rebase = []int{}
-		}
-		for _, l := range chain.Links {
-			link := chainLink{
-				Number:      l.Change.Number,
-				PatchSet:    l.PatchSet,
-				Status:      changeStatus(l.Change),
-				Subject:     l.Change.Subject,
-				InLine:      l.InLine,
-				State:       l.State,
-				Submittable: l.Change.Submittable,
-				Mergeable:   l.Change.Mergeable,
-				Outdated:    l.Outdated != "",
-				Reason:      l.Outdated,
-			}
-			if len(l.Change.DependsOn) > 0 {
-				link.DependsOn = l.Change.DependsOn[0].Number
-			}
-			report.Chain = append(report.Chain, link)
-		}
-		return output.JSON(out, report)
+		return output.JSON(out, chainReport(ch.Number, chain, owned))
 	}
-
-	if len(chain.Links) == 1 {
+	if alone {
 		_, err := fmt.Fprintf(out, "Change %d isn't in a relation chain: nothing is built on it, "+
 			"and it's built on its branch.\n", ch.Number)
 		return err
 	}
-	return output.Graph(out, chainGraph(chain, ch.Number, st.color(out)))
+	return output.Graph(out, chainGraph(chain, ch.Number, owned, st.color(out)))
 }
 
-// chainGraph is the chain as a graph on its branch, with asked, the change asked for, marked.
-func chainGraph(chain gerrit.Chain, asked int, color bool) *output.GraphNode {
+// chainReport is the chain for --json; owned, when not nil, says which changes --owner's
+// account owns.
+func chainReport(asked int, chain gerrit.Chain, owned map[int]bool) chainJSON {
+	report := chainJSON{Change: asked, Branch: chain.Branch, Rebase: chain.Rebase}
+	if report.Rebase == nil {
+		report.Rebase = []int{}
+	}
+	for _, l := range chain.Links {
+		link := chainLink{
+			Number:      l.Change.Number,
+			PatchSet:    l.PatchSet,
+			Status:      changeStatus(l.Change),
+			Subject:     l.Change.Subject,
+			Owner:       l.Change.Owner,
+			InLine:      l.InLine,
+			State:       l.State,
+			Submittable: l.Change.Submittable,
+			Mergeable:   l.Change.Mergeable,
+			Outdated:    l.Outdated != "",
+			Reason:      l.Outdated,
+		}
+		if owned != nil {
+			link.OwnedByOwner = new(owned[l.Change.Number])
+		}
+		if len(l.Change.DependsOn) > 0 {
+			link.DependsOn = l.Change.DependsOn[0].Number
+		}
+		report.Chain = append(report.Chain, link)
+	}
+	return report
+}
+
+// chainGraph is the chain as a graph on its branch, with asked, the change asked for, marked,
+// and, when owned isn't nil, the changes not in it greyed out.
+func chainGraph(chain gerrit.Chain, asked int, owned map[int]bool, color bool) *output.GraphNode {
 	nodes := map[int]*output.GraphNode{}
 	for _, l := range chain.Links {
-		nodes[l.Change.Number] = chainNode(l, l.Change.Number == asked, color)
+		n := l.Change.Number
+		nodes[n] = chainNode(l, n == asked, owned != nil && !owned[n], color)
 	}
 	root := &output.GraphNode{Marker: "◆", Lines: []string{chain.Branch}}
 	// Links come newest first, so the first change built on a change is the one to keep in
@@ -165,19 +201,35 @@ const mergeConflict = "Merge Conflict"
 
 const notCurrentColor output.Color = "97;48;5;166" // white on orange
 
-// chainNode is a change in the graph: its subject, then its number and state.
-func chainNode(l gerrit.Link, asked, color bool) *output.GraphNode {
-	marker, subject := "○", l.Change.Subject
+// chainNode is a change in the graph: its subject, then its number, state and owner. A
+// greyed-out change has its subject in grey.
+func chainNode(l gerrit.Link, asked, greyed, color bool) *output.GraphNode {
+	marker, style := "○", output.Color("")
 	switch {
-	case asked:
-		marker, subject = "●", output.Paint(color, bold, subject)
 	case l.Change.Status == "ABANDONED":
-		subject = output.Paint(color, struckOut, subject)
+		style = struckOut
+	case greyed:
+		style = grey
+	}
+	if asked {
+		marker = "●"
+		if style == "" {
+			style = bold
+		} else {
+			style = bold + ";" + style
+		}
+	}
+	subject := l.Change.Subject
+	if style != "" {
+		subject = output.Paint(color, style, subject)
 	}
 	if l.Change.Submittable {
 		subject += " " + output.Paint(color, output.Green, "✓")
 	}
 	number := strconv.Itoa(l.Change.Number) + " " + chainTags(l, color)
+	if name := l.Change.Owner.Display(); name != "" {
+		number += " " + output.Paint(color, grey, name)
+	}
 	return &output.GraphNode{Marker: marker, Lines: []string{subject, number}}
 }
 

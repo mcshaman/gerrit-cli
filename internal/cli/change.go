@@ -402,7 +402,8 @@ func labelVoteChip(v gerrit.Voter, label string, color bool) string {
 	return output.Paint(color, voteColor(v.Value), fmt.Sprintf("%s [%s %+d]", v.Account.Display(), label, v.Value))
 }
 
-// grey is the colour of an unsatisfied submit requirement's cross.
+// grey is the colour of what matters less: an unsatisfied submit requirement's cross, and
+// in a chain the owners and the changes --owner greys out.
 const grey output.Color = "90"
 
 // requirementIcon is the web UI's icon for a submit requirement: a green tick when it's

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -395,4 +396,51 @@ func rebaseOrder(links []Link, children map[int][]int) []int {
 		}
 	}
 	return order
+}
+
+// OwnedBy returns which of the changes numbers owner owns. owner is an account as the owner:
+// search operator takes it: self, a username, an email address or a name.
+func OwnedBy(ctx context.Context, c Client, owner string, numbers []int) (map[int]bool, error) {
+	owned := map[int]bool{}
+	for batch := range slices.Chunk(numbers, maxPerRequest) {
+		terms := make([]string, len(batch))
+		for i, n := range batch {
+			terms[i] = "change:" + strconv.Itoa(n)
+		}
+		found, err := queryChanges(ctx, c, []string{"(", strings.Join(terms, " OR "), ")", Term("owner", owner)}, nil)
+		if err != nil {
+			return nil, fmt.Errorf("find the changes %s owns: %w", owner, err)
+		}
+		for _, ch := range found {
+			owned[ch.Number] = true
+		}
+	}
+	return owned, nil
+}
+
+// Only is the chain with only the changes keep picks and the ones they are built on, plus
+// every change in the line, which the rest of the chain branches off. Rebase keeps the
+// changes left, in order.
+func (chain Chain) Only(keep func(Link) bool) Chain {
+	kept := map[int]bool{}
+	// Links come after the changes built on them, so a change's are decided before it is.
+	for _, l := range chain.Links {
+		n := l.Change.Number
+		kept[n] = kept[n] || l.InLine || keep(l)
+		if kept[n] && l.Parent != nil {
+			kept[l.Parent.Number] = true
+		}
+	}
+	out := Chain{Branch: chain.Branch}
+	for _, l := range chain.Links {
+		if kept[l.Change.Number] {
+			out.Links = append(out.Links, l)
+		}
+	}
+	for _, n := range chain.Rebase {
+		if kept[n] {
+			out.Rebase = append(out.Rebase, n)
+		}
+	}
+	return out
 }

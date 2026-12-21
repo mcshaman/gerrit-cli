@@ -244,3 +244,55 @@ func TestDependencyPatchSet(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnedBy(t *testing.T) {
+	numbers := make([]int, 101)
+	terms := make([]string, 100)
+	for i := range numbers {
+		numbers[i] = i + 1
+		if i < 100 {
+			terms[i] = fmt.Sprintf("change:%d", i+1)
+		}
+	}
+	// A hundred changes at a time, so the query stays short.
+	fake := gerrittest.New().
+		Reply(stackChange(2, "NEW", 0, 0), "query", "--format=JSON", "--", "(", strings.Join(terms, " OR "), ")", `owner:"Alice Example"`).
+		Reply(stackChange(101, "NEW", 0, 0), "query", "--format=JSON", "--", "(", "change:101", ")", `owner:"Alice Example"`)
+	owned, err := gerrit.OwnedBy(t.Context(), fake, "Alice Example", numbers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(owned) != 2 || !owned[2] || !owned[101] {
+		t.Fatalf("owned = %v, want 2 and 101", owned)
+	}
+
+	fake = gerrittest.New().Fail(errors.New("down"), "query", "--format=JSON", "--", "(", "change:1", ")", "owner:self")
+	if _, err := gerrit.OwnedBy(t.Context(), fake, "self", []int{1}); err == nil || !strings.Contains(err.Error(), "find the changes self owns") {
+		t.Fatalf("OwnedBy() with the query failing: error = %v", err)
+	}
+}
+
+func TestChainOnly(t *testing.T) {
+	// The chain of TestRelationChain, keeping 5 (on 4) and 7 (on 2): 8 and 6 go, the line
+	// stays.
+	open := stackChange(2, "NEW", 1, 2) + stackChange(3, "NEW", 2, 1) + stackChange(4, "NEW", 3, 2) +
+		stackChange(5, "WIP", 4, 2) + stackChange(6, "NEW", 3, 2) + stackChange(7, "NEW", 2, 2) +
+		stackChange(8, "NEW", 4, 1)
+	fake := gerrittest.New().
+		Reply(open, openArgs()...).
+		Reply(noChanges, submittableArgs()...).
+		Reply(noMergeable, branchMergeableArgs()...).
+		Reply(stackChange(4, "NEW", 3, 2), changeArgs(4)...).
+		Reply(stackChange(1, "MERGED", 0, 0), changeArgs(1)...)
+	chain := chainOf(t, fake, 4).Only(func(l gerrit.Link) bool { return l.Change.Number == 5 || l.Change.Number == 7 })
+	var got []int
+	for _, l := range chain.Links {
+		got = append(got, l.Change.Number)
+	}
+	if want := []int{5, 4, 3, 7, 2, 1}; !slices.Equal(got, want) {
+		t.Fatalf("links = %v, want %v", got, want)
+	}
+	if want := []int{3, 4, 5}; !slices.Equal(chain.Rebase, want) || chain.Branch != "main" {
+		t.Fatalf("rebase = %v on %q, want %v on main", chain.Rebase, chain.Branch, want)
+	}
+}
