@@ -431,25 +431,64 @@ func TestChangeViewTokenCommand(t *testing.T) {
 
 func TestChangeViewTokenCommandFails(t *testing.T) {
 	tests := map[string]struct {
-		out  string
-		err  error
-		want string
+		out    string
+		err    error
+		config bool // set in the config file, not the environment
+		want   []string
 	}{
-		"fails":          {"", errors.New("exit status 1"), "get the HTTP access token: http_token_command failed: exit status 1"},
-		"prints nothing": {" \n", nil, "http_token_command printed nothing"},
+		"fails": {"", errors.New("exit status 1"), false, []string{
+			"get the HTTP access token: http_token_command failed: exit status 1.\n",
+			"  It ran: pass show gerrit-cli\n",
+			"  Set in: $GERRIT_HTTP_TOKEN_COMMAND\n",
+			"check that it\n  is unlocked",
+			"put GERRIT_HTTP_TOKEN_COMMAND= in front of\n  the command.",
+		}},
+		"prints nothing": {" \n", nil, false, []string{
+			"http_token_command printed nothing.\n",
+			"  It ran: pass show gerrit-cli\n",
+		}},
+		"set in the config file": {"", errors.New("exit status 1"), true, []string{
+			"  It ran: pass show gerrit-cli\n",
+			"config.yaml\n",
+		}},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			t.Setenv("GERRIT_HTTP_USER", "alice")
-			t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "pass show gerrit-cli")
+			if tt.config {
+				e.writeConfig(t, "http_token_command: pass show gerrit-cli\n")
+				tt.want = append(tt.want, "  Set in: "+e.configPath+"\n")
+			} else {
+				t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "pass show gerrit-cli")
+			}
 			e.tokenOut, e.tokenErr = tt.out, tt.err
 			e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
 			res := e.run(t, "change", "view", "1", "--host", "review.example.com")
-			if res.err == nil || !strings.Contains(res.err.Error(), tt.want) || res.stdout != "" {
-				t.Fatalf("change view: error %v, stdout %q; want only an error containing %q", res.err, res.stdout, tt.want)
+			if res.err == nil || res.stdout != "" {
+				t.Fatalf("change view: error %v, stdout %q; want only an error", res.err, res.stdout)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(res.err.Error(), want) {
+					t.Errorf("error %q\ndoesn't contain %q", res.err, want)
+				}
 			}
 		})
+	}
+}
+
+// The way round a failing http_token_command that its error suggests: an empty
+// GERRIT_HTTP_TOKEN_COMMAND turns the one in the config file off, and the command works over
+// ssh alone.
+func TestChangeViewEmptyTokenCommandEnv(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(t, "http_user: alice\nhttp_token_command: pass show gerrit-cli\n")
+	t.Setenv("GERRIT_HTTP_TOKEN_COMMAND", "")
+	e.tokenErr = errors.New("exit status 1")
+	e.replyView(t, "1", `{"number":1,"status":"MERGED","url":"https://review.example.com/c/demo/+/1"}`, "")
+	e.mustRun(t, "", "change", "view", "1", "--host", "review.example.com")
+	if len(e.tokenRuns) != 0 || len(e.rest) != 0 {
+		t.Errorf("token commands run %q, REST client %q; want neither", e.tokenRuns, e.rest)
 	}
 }
 

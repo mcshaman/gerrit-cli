@@ -125,6 +125,16 @@ creates it that way).
 Give the token an expiration date if you can, and delete it under **HTTP Credentials** when
 you no longer use it. `gerrit config show` only ever says whether a token is set.
 
+**If the token command fails**, the command that needed the token stops, and the error says
+what ran and where it was set (`gerrit config show` says so too). Run the command yourself
+to see why. A keyring or password manager that is locked is the usual cause: keyrings
+generally unlock when you log in to the desktop, so over ssh, or after a reboot with no
+desktop login, one may be locked and unable to ask for its password, and the command fails
+without a word. Unlock it, or use a tool that asks in the terminal, such as `pass` with
+gpg-agent. To run one command without the token, over ssh only, set the variable to nothing
+in front of it, e.g. `GERRIT_HTTP_TOKEN_COMMAND= gerrit change chain`; delete
+`http_token_command` from the config file to stop using it.
+
 ### Pager
 
 Like git, `gerrit` shows long output through a pager when it prints to a terminal: `change

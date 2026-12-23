@@ -429,14 +429,33 @@ func (st *state) httpToken(ctx context.Context) (string, error) {
 	out, err := st.deps.RunTokenCommand(ctx, st.opts.HTTPTokenCommand)
 	switch token := strings.TrimSpace(out); {
 	case err != nil:
-		st.tokenErr = fmt.Errorf("get the HTTP access token: http_token_command failed: %w", err)
+		st.tokenErr = fmt.Errorf("get the HTTP access token: http_token_command failed: %w.\n%s",
+			err, st.tokenCommandHelp())
 	case token == "":
-		st.tokenErr = errors.New("get the HTTP access token: http_token_command printed nothing: " +
-			"check that it prints the token (try running it yourself)")
+		st.tokenErr = fmt.Errorf("get the HTTP access token: http_token_command printed nothing.\n%s",
+			st.tokenCommandHelp())
 	default:
 		st.token = token
 	}
 	return st.token, st.tokenErr
+}
+
+// tokenCommandHelp says, for a failed http_token_command, what ran, where it was set, how to
+// find out why it failed and how to do without it. A keyring or password manager that is
+// locked is the usual cause: over ssh it can't ask for its password, so the command fails
+// without saying why.
+func (st *state) tokenCommandHelp() string {
+	setIn := st.configPath
+	if st.sources["http_token_command"] != fromConfigFile {
+		setIn = "$GERRIT_HTTP_TOKEN_COMMAND"
+	}
+	return fmt.Sprintf("  It ran: %s\n"+
+		"  Set in: %s\n"+
+		"  Run it yourself to see why. If it reads a keyring or password manager, check that it\n"+
+		"  is unlocked: over ssh, or before you log in to the desktop, it may not be able to ask\n"+
+		"  for its password.\n"+
+		"  To run without the token (over ssh only), put GERRIT_HTTP_TOKEN_COMMAND= in front of\n"+
+		"  the command.", st.opts.HTTPTokenCommand, setIn)
 }
 
 // runTokenCommand runs command with sh, so it can hold options and pipes, and returns what it
