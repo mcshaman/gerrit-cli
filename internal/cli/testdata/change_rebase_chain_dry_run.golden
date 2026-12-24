@@ -1,0 +1,3 @@
+ssh review.example.com gerrit review --project tools/cli --rebase 8,2
+ssh review.example.com gerrit review --project tools/cli --rebase 9,1
+ssh review.example.com gerrit review --project tools/cli --rebase 10,2

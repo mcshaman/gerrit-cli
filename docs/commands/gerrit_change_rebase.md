@@ -1,6 +1,6 @@
 ## gerrit change rebase
 
-Rebase a change onto the latest commit of its branch
+Rebase a change, or its whole chain, onto the latest commit of its branch
 
 ### Synopsis
 
@@ -9,6 +9,12 @@ current patch set goes on top of the latest commit of its target branch (or of
 the change it depends on), as a new patch set. Gerrit refuses when that would
 conflict; `gerrit change conflicts` shows where, and how to rebase it locally.
 Your clone isn't changed: `gerrit checkout` fetches the new patch set.
+
+--chain is the web UI's "Rebase all ancestors": it rebases every open change this
+one is built on too, from the bottom of the chain up, whoever owns them. Changes
+built on this one stay as they are, so name the top one to rebase a whole chain.
+When one of them conflicts, the ones below it stay rebased; with an HTTP access
+token (see `gerrit --help`), Gerrit rebases all of them or none.
 
 Without a change, it rebases the one HEAD belongs to (the Change-Id in its
 commit message).
@@ -22,13 +28,15 @@ gerrit change rebase [<number|Change-Id>] [flags]
 ```
   gerrit change rebase
   gerrit change rebase 12345
+  gerrit change rebase 12345 --chain
   gerrit change rebase 12345 --dry-run
 ```
 
 ### Options
 
 ```
-      --dry-run   print the ssh command instead of running it
+      --chain     also rebase every open change it is built on
+      --dry-run   print the ssh or curl commands instead of running them
   -h, --help      help for rebase
 ```
 

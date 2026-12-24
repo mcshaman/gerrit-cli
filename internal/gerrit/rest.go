@@ -11,12 +11,18 @@ import (
 	"sync"
 )
 
-// REST reads Gerrit's REST API, for what its SSH commands don't show. It is optional:
+// REST is Gerrit's REST API, for what its SSH commands don't show or do. It is optional:
 // commands use it only when the user has set up an HTTP access token.
 type REST interface {
 	// Get fetches path, relative to the authenticated API root (e.g. "changes/1"), and
 	// returns the JSON body without Gerrit's ")]}'" prefix.
 	Get(ctx context.Context, path string) ([]byte, error)
+	// Post sends a request without a body to path, which changes something on the server,
+	// and returns the reply as Get does.
+	Post(ctx context.Context, path string) ([]byte, error)
+	// PostCommand returns the curl command that does the same as Post(path), for the user to
+	// read or run. It holds no token: curl asks for it.
+	PostCommand(path string) (string, error)
 }
 
 // Requirement is a submit requirement and how the change stands with it.
