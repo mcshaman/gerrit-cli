@@ -245,9 +245,11 @@ func newChangeRebaseCmd(st *state) *cobra.Command {
 	return cmd
 }
 
-// upToDate reports whether Gerrit refused a rebase because there was nothing to do.
+// upToDate reports whether Gerrit refused a rebase because there was nothing to do: the
+// change is on the latest commit of its branch, or on the latest patch set of its parent.
 func upToDate(err error) bool {
-	return strings.Contains(err.Error(), "already up to date")
+	return strings.Contains(err.Error(), "already up to date") ||
+		strings.Contains(err.Error(), "already based on the latest patch set")
 }
 
 // rebaseFailed explains Gerrit's refusal to rebase. Its message on a conflict is long and
