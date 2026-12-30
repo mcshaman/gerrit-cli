@@ -71,6 +71,12 @@ var restRecordings = []struct{ file, path string }{
 	{"rest_change_list.json", "changes/?q=change:3+OR+change:2+OR+change:1&n=3&o=SUBMIT_REQUIREMENTS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS"},
 }
 
+// postRecordings are the replies to REST requests that change something. They come last, so
+// the others show the seeded server.
+var postRecordings = []struct{ file, path string }{
+	{"rest_rebase_chain_10.json", "changes/10/rebase:chain"},
+}
+
 // TestRecordFixtures saves the replies in recordings to internal/cli/testdata/gerrit.
 // It runs only from scripts/record_fixtures.sh, right after the server was seeded.
 func TestRecordFixtures(t *testing.T) {
@@ -106,6 +112,13 @@ func TestRecordFixtures(t *testing.T) {
 			t.Fatalf("%s: %v", r.file, err)
 		}
 		files, replies = append(files, r.file), append(replies, orderRESTChanges(string(out)))
+	}
+	for _, r := range postRecordings {
+		out, err := rest.Post(t.Context(), r.path)
+		if err != nil {
+			t.Fatalf("%s: %v", r.file, err)
+		}
+		files, replies = append(files, r.file), append(replies, string(out))
 	}
 	dir := filepath.Join("..", "cli", "testdata", "gerrit")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -175,7 +188,9 @@ var (
 	restTime  = regexp.MustCompile(`"(date|created|updated|submitted|last_update)":"[\d-]+ [\d:.]+"`)
 	hash      = regexp.MustCompile(`[0-9a-f]{40}`)
 	serverURL = regexp.MustCompile(`https?://[^/"\s]+/`)
-	runTime   = regexp.MustCompile(`"runTimeMilliseconds":\d+`)
+	// The address in a patch set's fetch commands, which holds the container's ID.
+	sshURL  = regexp.MustCompile(`ssh://[^/"\s]+/`)
+	runTime = regexp.MustCompile(`"runTimeMilliseconds":\d+`)
 )
 
 // stabilize replaces what differs between recordings, so recording again gives the same
@@ -210,6 +225,7 @@ func stabilize(replies []string) []string {
 			return others[s]
 		})
 		reply = serverURL.ReplaceAllString(reply, "https://review.example.com/")
+		reply = sshURL.ReplaceAllString(reply, "ssh://review.example.com:29418/")
 		out[i] = runTime.ReplaceAllString(reply, `"runTimeMilliseconds":0`)
 	}
 	return out

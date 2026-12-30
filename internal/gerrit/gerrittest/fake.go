@@ -17,6 +17,7 @@ type Fake struct {
 	replies  map[string]reply
 	branches map[string][]string
 	rest     map[string]reply
+	posts    map[string]reply
 	calls    [][]string
 }
 
@@ -27,7 +28,12 @@ type reply struct {
 
 // New returns a Fake with no scripted replies.
 func New() *Fake {
-	return &Fake{replies: map[string]reply{}, branches: map[string][]string{}, rest: map[string]reply{}}
+	return &Fake{
+		replies:  map[string]reply{},
+		branches: map[string][]string{},
+		rest:     map[string]reply{},
+		posts:    map[string]reply{},
+	}
 }
 
 // Reply makes the command args answer with out.
@@ -116,6 +122,39 @@ func (f *Fake) Get(_ context.Context, path string) ([]byte, error) {
 		return nil, fmt.Errorf("gerrittest: unexpected REST request %q", path)
 	}
 	return r.out, r.err
+}
+
+// ReplyPost makes Post(path) return body.
+func (f *Fake) ReplyPost(body, path string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.posts[path] = reply{out: []byte(body)}
+	return f
+}
+
+// FailPost makes Post(path) return err.
+func (f *Fake) FailPost(err error, path string) *Fake {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.posts[path] = reply{err: err}
+	return f
+}
+
+// Post implements gerrit.REST. It is recorded in Calls as "POST <path>".
+func (f *Fake) Post(_ context.Context, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, []string{"POST", path})
+	r, ok := f.posts[path]
+	if !ok {
+		return nil, fmt.Errorf("gerrittest: unexpected REST write %q", path)
+	}
+	return r.out, r.err
+}
+
+// PostCommand implements gerrit.REST. It isn't recorded in Calls, since nothing runs.
+func (*Fake) PostCommand(path string) (string, error) {
+	return "curl --request POST --user alice https://review.example.com/a/" + path, nil
 }
 
 // Calls returns every command run so far, in order.

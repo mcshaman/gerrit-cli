@@ -37,7 +37,7 @@ Find, inspect and update changes
 * [gerrit change list](gerrit_change_list.md)	 - List changes
 * [gerrit change open](gerrit_change_open.md)	 - Open a change in the web browser
 * [gerrit change push](gerrit_change_push.md)	 - Push the current commit to Gerrit for review
-* [gerrit change rebase](gerrit_change_rebase.md)	 - Rebase a change onto the latest commit of its branch
+* [gerrit change rebase](gerrit_change_rebase.md)	 - Rebase a change, or its whole chain, onto the latest commit of its branch
 * [gerrit change restore](gerrit_change_restore.md)	 - Restore an abandoned change
 * [gerrit change review](gerrit_change_review.md)	 - Vote on and comment on a change's current patch set
 * [gerrit change reviewer](gerrit_change_reviewer.md)	 - Add or remove a change's reviewers

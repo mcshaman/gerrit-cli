@@ -172,6 +172,16 @@ func TestChangeRebaseRefused(t *testing.T) {
 	}
 }
 
+func TestChangeRebaseOnCurrentParent(t *testing.T) {
+	// What Gerrit 3.14 says about a change on its parent's latest patch set.
+	e := writeEnv(t)
+	e.fake.Fail(errors.New("fatal: Change is already based on the latest patch set of the dependent change"), rebaseArgs...)
+	res := e.mustRun(t, "", "change", "rebase", "1", "--host", "review.example.com")
+	if !strings.Contains(res.stdout, "already up to date; nothing to rebase.") {
+		t.Fatalf("rebase = %q, want nothing to do", res.stdout)
+	}
+}
+
 func TestChangeRebaseCurrentChange(t *testing.T) {
 	e := demoClone(t)
 	e.git.HEAD = gitrepo.Head{Commit: patchSet2, ChangeID: changeID1}

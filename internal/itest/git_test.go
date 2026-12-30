@@ -363,3 +363,62 @@ func TestConflictsFastForwardOnly(t *testing.T) {
 		t.Fatalf("conflicts after the rebase: exit %d, %q; want it clean", code, out)
 	}
 }
+
+func TestRebaseChain(t *testing.T) {
+	// With the dev config's HTTP access token, then over SSH alone.
+	for _, name := range []string{"rest", "ssh"} {
+		t.Run(name, func(t *testing.T) {
+			dir := cloneSandbox(t)
+			if name == "ssh" {
+				t.Setenv("GERRIT_CONFIG", withoutToken(t))
+			}
+			patchSet := func(number string) int {
+				return decode[struct{ CurrentPatchSet struct{ Number int } }](t,
+					gerrit(t, "change", "view", number, "--json")).CurrentPatchSet.Number
+			}
+			// moveMain merges a change of file into main.
+			moveMain := func(file string) {
+				subject := "Move main under " + file
+				runGit(t, dir, "fetch", "--quiet")
+				runGit(t, dir, "reset", "--quiet", "--hard", "origin/main")
+				commitFile(t, dir, file, "theirs\n", subject)
+				gerritStderr(t, "push")
+				number := sandboxChange(t, subject)
+				gerrit(t, "review", number, "-l", "Code-Review=+2")
+				gerrit(t, "change", "submit", number, "--yes")
+			}
+
+			var chain []string
+			for _, part := range []string{"bottom", "middle", "top"} {
+				commitFile(t, dir, name+"-"+part+".txt", "ours\n", "Chain "+name+" "+part)
+			}
+			gerritStderr(t, "push")
+			for _, part := range []string{"bottom", "middle", "top"} {
+				chain = append(chain, sandboxChange(t, "Chain "+name+" "+part))
+			}
+			top := chain[2]
+
+			if out := gerrit(t, "change", "rebase", top, "--chain"); strings.Count(out, "already up to date") != 3 {
+				t.Fatalf("rebase of an up-to-date chain = %q, want nothing to do for all 3", out)
+			}
+			moveMain(name + "-unrelated.txt")
+			if out := gerrit(t, "change", "rebase", top, "--chain"); strings.Count(out, "it is now patch set 2.") != 3 {
+				t.Fatalf("rebase --chain = %q, want all 3 changes at patch set 2", out)
+			}
+
+			// The middle change conflicts: over REST nothing moves, over SSH the bottom one does.
+			moveMain(name + "-middle.txt")
+			msg := gerritFails(t, "change", "rebase", top, "--chain")
+			kept, bottom := "nothing was rebased", 2
+			if name == "ssh" {
+				kept, bottom = "1 change below it stayed rebased", 3
+			}
+			if !strings.Contains(msg, "change "+chain[1]+" can't be rebased") || !strings.Contains(msg, kept) {
+				t.Fatalf("rebase --chain with a conflict: %q, want change %s named and %q", msg, chain[1], kept)
+			}
+			if got := []int{patchSet(chain[0]), patchSet(chain[1]), patchSet(top)}; !slices.Equal(got, []int{bottom, 2, 2}) {
+				t.Fatalf("patch sets after the conflict = %v, want %v", got, []int{bottom, 2, 2})
+			}
+		})
+	}
+}

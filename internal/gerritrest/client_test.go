@@ -54,3 +54,36 @@ func TestGet(t *testing.T) {
 		})
 	}
 }
+
+func TestPost(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, token, _ := r.BasicAuth()
+		if r.Method != http.MethodPost || user != "alice" || token != "t0ken" || r.URL.Path != "/a/changes/1/rebase:chain" {
+			http.Error(w, "Change 1 could not be rebased", http.StatusConflict)
+			return
+		}
+		_, _ = w.Write([]byte(")]}'\n{}"))
+	}))
+	defer srv.Close()
+
+	c := &gerritrest.Client{URL: srv.URL, User: "alice", Token: "t0ken"}
+	if body, err := c.Post(t.Context(), "changes/1/rebase:chain"); err != nil || strings.TrimSpace(string(body)) != "{}" {
+		t.Fatalf("Post() = %q, %v", body, err)
+	}
+	_, err := c.Post(t.Context(), "changes/2/rebase:chain")
+	if want := "POST changes/2/rebase:chain: 409 Conflict: Change 1 could not be rebased"; err == nil || err.Error() != want {
+		t.Fatalf("Post() refused: error = %v, want %q", err, want)
+	}
+}
+
+func TestPostCommand(t *testing.T) {
+	c := &gerritrest.Client{URL: "https://example.com/r/", User: "alice smith", Token: "t0ken"}
+	got, err := c.PostCommand("changes/1/rebase:chain")
+	if want := "curl --request POST --user 'alice smith' https://example.com/r/a/changes/1/rebase:chain"; err != nil || got != want {
+		t.Fatalf("PostCommand() = %q, %v; want %q", got, err, want)
+	}
+	c.URL = "review.example.com"
+	if _, err := c.PostCommand("changes/1"); err == nil || !strings.Contains(err.Error(), "not a web address") {
+		t.Fatalf("PostCommand() with a bad url: error = %v", err)
+	}
+}

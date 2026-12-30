@@ -174,6 +174,7 @@ gerrit change topic 12345 progress-bar                 # or --clear to remove th
 gerrit change abandon 12345 -m "Superseded by 12399"
 gerrit change submit 12345
 gerrit change rebase 12345                             # the web UI's Rebase button
+gerrit change rebase 12345 --chain                     # ... and every open change it's built on
 
 gerrit push --topic login-fix -r alice --wip   # upload HEAD for review, with Gerrit's push options
 gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
@@ -223,8 +224,12 @@ work at the top level. Every command has examples in `--help`, and the full refe
   owner. `--owner self` (or any account) leaves out the side branches with none of that
   account's changes and greys out the others' changes in the line. `--json` lists the
   `change rebase`s that bring it up to date.
-- **Read commands** take `--json`. **Write commands** take `--dry-run`, which prints the ssh
-  or git command instead of running it; `change abandon` and `change submit` ask first
+- **`change rebase --chain`** is the web UI's "Rebase all ancestors": name the top change and
+  every open change it is built on is rebased too, bottom up. If one conflicts, it says how to
+  rebase the chain locally. The changes below the conflict stay rebased; with an
+  [HTTP access token](#http-access-token-optional) it's all of them or none.
+- **Read commands** take `--json`. **Write commands** take `--dry-run`, which prints the ssh,
+  git or curl command instead of running it; `change abandon` and `change submit` ask first
   (`--yes` skips that).
 
 ## Shell completion

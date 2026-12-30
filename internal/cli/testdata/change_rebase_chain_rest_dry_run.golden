@@ -1,0 +1,1 @@
+curl --request POST --user alice https://review.example.com/a/changes/10/rebase:chain
