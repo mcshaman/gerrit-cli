@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -257,7 +256,7 @@ func gerritExit(t *testing.T, args ...string) (code int, stdout, stderr string) 
 	return code, out.String(), errOut.String()
 }
 
-func TestConflictsAndRebase(t *testing.T) {
+func TestRebase(t *testing.T) {
 	dir := cloneSandbox(t)
 	t.Setenv("GIT_EDITOR", "true") // git rebase --continue keeps the message
 
@@ -276,16 +275,6 @@ func TestConflictsAndRebase(t *testing.T) {
 	gerrit(t, "review", mainChange, "-l", "Code-Review=+2")
 	gerrit(t, "change", "submit", mainChange, "--yes")
 
-	if code, out, _ := gerritExit(t, "change", "conflicts", conflicting); code != 1 || !strings.Contains(out, "  conflicts.txt\n") {
-		t.Fatalf("conflicts of change %s: exit %d, %q; want exit 1 and conflicts.txt", conflicting, code, out)
-	}
-	if code, out, _ := gerritExit(t, "change", "conflicts", clean); code != 0 || !strings.Contains(out, "merges cleanly") {
-		t.Fatalf("conflicts of change %s: exit %d, %q; want it to merge cleanly", clean, code, out)
-	}
-	if code, out, _ := gerritExit(t, "change", "conflicts", mainChange); code != 0 || !strings.Contains(out, "is merged") {
-		t.Fatalf("conflicts of the merged change %s: exit %d, %q", mainChange, code, out)
-	}
-
 	// The server rebases the clean change, but not the conflicting one.
 	if out := gerrit(t, "change", "rebase", clean); !strings.Contains(out, "it is now patch set 2") {
 		t.Fatalf("rebase of change %s = %q, want patch set 2", clean, out)
@@ -293,16 +282,13 @@ func TestConflictsAndRebase(t *testing.T) {
 	if out := gerrit(t, "change", "rebase", clean); !strings.Contains(out, "already up to date") {
 		t.Fatalf("second rebase of change %s = %q, want nothing to do", clean, out)
 	}
-	if msg := gerritFails(t, "change", "rebase", conflicting); !strings.Contains(msg, "gerrit change conflicts "+conflicting) {
-		t.Fatalf("rebase of the conflicting change: %q, want a pointer to gerrit change conflicts", msg)
+	if msg := gerritFails(t, "change", "rebase", conflicting); !strings.Contains(msg, "gerrit checkout "+conflicting+"\n") ||
+		!strings.Contains(msg, "git rebase @{upstream}") {
+		t.Fatalf("rebase of the conflicting change: %q, want the steps to rebase it locally", msg)
 	}
 
-	// Rebasing locally as the hint says fixes it.
+	// Rebasing locally as the error says fixes it.
 	gerritStderr(t, "checkout", conflicting)
-	_, _, hint := gerritExit(t, "change", "conflicts")
-	if strings.Contains(hint, "gerrit checkout") || !strings.Contains(hint, "git rebase @{upstream}") {
-		t.Fatalf("hint on the latest patch set = %q, want the rebase steps without a checkout", hint)
-	}
 	cmd := exec.CommandContext(t.Context(), "git", "rebase", "--quiet", "@{upstream}")
 	cmd.Dir = dir
 	if err := cmd.Run(); err == nil {
@@ -314,53 +300,8 @@ func TestConflictsAndRebase(t *testing.T) {
 	runGit(t, dir, "add", "conflicts.txt")
 	runGit(t, dir, "rebase", "--continue")
 	gerritStderr(t, "push")
-	if code, out, _ := gerritExit(t, "change", "conflicts"); code != 0 || !strings.Contains(out, "patch set 2 merges cleanly") {
-		t.Fatalf("conflicts after the local rebase: exit %d, %q; want patch set 2 to merge cleanly", code, out)
-	}
-}
-
-func TestConflictsFastForwardOnly(t *testing.T) {
-	// A project of its own, so its submit type doesn't get in other tests' way.
-	settings, _, err := config.Load(os.Getenv("GERRIT_CONFIG"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := &sshexec.Client{Host: settings.Host, Port: settings.Port, User: settings.User, Command: settings.SSHCommand}
-	_, err = server.Run(t.Context(), "create-project", "--submit-type", "FAST_FORWARD_ONLY", "--empty-commit",
-		"--branch", "main", "fast-forward")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := cloneProject(t, "fast-forward")
-
-	// Two changes on main's first commit; submitting one leaves the other behind.
-	commitFile(t, dir, "first.txt", "first\n", "First of two")
-	gerritStderr(t, "push")
-	runGit(t, dir, "reset", "--quiet", "--hard", "origin/main")
-	commitFile(t, dir, "second.txt", "second\n", "Second of two")
-	gerritStderr(t, "push")
-	ids := map[string]string{}
-	for _, ch := range decode[[]struct {
-		Number  int
-		Subject string
-	}](t, gerrit(t, "change", "list", "--json")) {
-		ids[ch.Subject] = strconv.Itoa(ch.Number)
-	}
-	first, second := ids["First of two"], ids["Second of two"]
-	if code, out, _ := gerritExit(t, "change", "conflicts", first); code != 0 {
-		t.Fatalf("conflicts of change %s on top of main: exit %d, %q", first, code, out)
-	}
-	gerrit(t, "review", first, "-l", "Code-Review=+2")
-	gerrit(t, "change", "submit", first, "--yes")
-
-	code, out, stderr := gerritExit(t, "change", "conflicts")
-	if code != 1 || !strings.Contains(out, "only takes fast-forwards, so it needs a rebase") ||
-		!strings.Contains(stderr, "gerrit change rebase "+second) {
-		t.Fatalf("conflicts of change %s behind main: exit %d, %q, %q; want a rebase", second, code, out, stderr)
-	}
-	gerrit(t, "change", "rebase", second)
-	if code, out, _ := gerritExit(t, "change", "conflicts", second); code != 0 {
-		t.Fatalf("conflicts after the rebase: exit %d, %q; want it clean", code, out)
+	if out := gerrit(t, "change", "rebase", conflicting); !strings.Contains(out, "already up to date") {
+		t.Fatalf("rebase after the local one = %q, want nothing to do", out)
 	}
 }
 

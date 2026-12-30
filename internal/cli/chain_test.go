@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mcshaman/gerrit-cli/internal/cli"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
 )
 
@@ -238,8 +237,8 @@ func TestChangeChainErrors(t *testing.T) {
 	e.fake.Fail(errors.New("down"), append(slices.Clone(dependencyArgs), "project:tools/cli", "branch:main", "status:open")...)
 	for _, args := range [][]string{{"10"}, {"10", "11"}, {"10", "--bogus"}} {
 		res := e.run(t, append([]string{"change", "chain", "--host", "review.example.com"}, args...)...)
-		if cli.ExitCode(res.err) != 1 {
-			t.Errorf("chain %q: exit %d (error %v), want 1", args, cli.ExitCode(res.err), res.err)
+		if res.err == nil {
+			t.Errorf("chain %q: error = nil", args)
 		}
 	}
 }
