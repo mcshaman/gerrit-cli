@@ -17,6 +17,7 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/gerrit/gerrittest"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo/gittest"
 	"github.com/mcshaman/gerrit-cli/internal/golden"
+	"github.com/mcshaman/gerrit-cli/internal/interactive"
 )
 
 // env is a sandbox for running the command tree: a fake server, a config file in a temp
@@ -30,12 +31,13 @@ type env struct {
 	stdin      string
 	cacheDir   string
 	now        time.Time
-	refreshes  [][]string // background refreshes started, by their arguments
-	color      bool       // whether stdout takes colour
-	terminal   bool       // whether stdout is a terminal, so output may be paged
-	pagers     []string   // the pager commands started
-	pagerErr   error      // what starting the pager returns
-	rest       []string   // the url, user and token of each REST client made
+	refreshes  [][]string         // background refreshes started, by their arguments
+	color      bool               // whether stdout takes colour
+	terminal   bool               // whether stdin and stdout are a terminal
+	pages      []interactive.Page // what the interactive view showed
+	pick       int                // the item picked in the interactive view
+	showErr    error              // what the interactive view returns
+	rest       []string           // the url, user and token of each REST client made
 	// tokenOut and tokenErr answer http_token_command; tokenRuns records each command run.
 	tokenOut  string
 	tokenErr  error
@@ -53,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	for _, name := range []string{
 		"GERRIT_HOST", "GERRIT_PORT", "GERRIT_USER", "GERRIT_SSH_COMMAND",
 		"GERRIT_HTTP_URL", "GERRIT_HTTP_USER", "GERRIT_HTTP_TOKEN", "GERRIT_HTTP_TOKEN_COMMAND",
-		"GERRIT_PAGER", "PAGER",
+		"GERRIT_INTERACTIVE",
 	} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
@@ -66,6 +68,7 @@ func newEnv(t *testing.T) *env {
 		git:        gittest.New(),
 		configPath: filepath.Join(dir, "config.yaml"),
 		cacheDir:   filepath.Join(dir, "cache"),
+		pick:       interactive.None,
 		now:        time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC),
 	}
 }
@@ -106,16 +109,13 @@ func (e *env) run(t *testing.T, args ...string) result {
 			e.refreshes = append(e.refreshes, args)
 			return nil
 		},
-		// Only the command's stdout takes colour, so paged output has it only when the
-		// pager's output, stdout, does.
+		// Only the command's stdout takes colour, so output for the interactive view has it
+		// only when the terminal it shows on does.
 		Color:    func(w io.Writer) bool { _, ok := w.(*bytes.Buffer); return e.color && ok },
-		Terminal: func(io.Writer) bool { return e.terminal },
-		StartPager: func(command string, out, _ io.Writer) (io.WriteCloser, error) {
-			e.pagers = append(e.pagers, command)
-			if e.pagerErr != nil {
-				return nil, e.pagerErr
-			}
-			return &fakePager{command: command, out: out}, nil
+		Terminal: func(io.Reader, io.Writer) bool { return e.terminal },
+		Show: func(_ context.Context, _ io.Reader, _ io.Writer, page interactive.Page) (int, error) {
+			e.pages = append(e.pages, page)
+			return e.pick, e.showErr
 		},
 	}
 	if e.remote != "" {

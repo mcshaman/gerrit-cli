@@ -34,9 +34,9 @@ gerrit-cli/
 │   ├── gitrepo/                 # git in the current clone: remotes, push, checkout
 │   │   └── gittest/             # In-memory Git for tests
 │   ├── golden/                  # Golden-file assertions, per Gerrit version (-update rewrites them)
+│   ├── interactive/             # Full-screen view of a command's output: scrolling, a cursor to pick items with
 │   ├── itest/                   # Integration tests against a Docker Gerrit (build tag integration); fixture recording
 │   ├── output/                  # Aligned tables, vertical listings, graphs, colour, JSON, timestamps
-│   ├── pager/                   # Runs output through the user's pager, with git's defaults for less
 │   ├── sshexec/                 # Client that runs the system ssh binary; quoting; explained ssh failures
 │   └── tools/gendocs/           # Writes docs/commands/ and the man pages
 ├── scripts/                     # One bash script per task (table in AGENTS.md); lib/ has shared dev Gerrit settings

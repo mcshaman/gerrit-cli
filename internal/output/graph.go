@@ -15,47 +15,61 @@ type GraphNode struct {
 	Children []*GraphNode
 }
 
-// Graph draws root and the nodes built on it newest first, as git log --graph does: a line
-// of nodes stays in one column, and only where a node has more than one child does a column
-// open to its right.
+// GraphLine is one line of a drawn graph.
+type GraphLine struct {
+	Text string
+	// Node is the node whose first line this is, nil on every other line, and Column the
+	// screen column its text starts at.
+	Node   *GraphNode
+	Column int
+}
+
+// Graph writes the graph GraphLines draws.
+func Graph(w io.Writer, root *GraphNode) error {
+	var b strings.Builder
+	for _, l := range GraphLines(root) {
+		b.WriteString(l.Text + "\n")
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// GraphLines draws root and the nodes built on it newest first, as git log --graph does: a
+// line of nodes stays in one column, and only where a node has more than one child does a
+// column open to its right.
 //
 //	○ Print the usage
 //	│ ○ Add a --verbose flag
 //	├─╯
 //	○ Validate the flags
-func Graph(w io.Writer, root *GraphNode) error {
-	var b strings.Builder
-	drawNode(&b, root, 0, true)
-	_, err := io.WriteString(w, b.String())
-	return err
+func GraphLines(root *GraphNode) []GraphLine {
+	return drawNode(nil, root, 0, true)
 }
 
-func drawNode(b *strings.Builder, n *GraphNode, col int, isRoot bool) {
+func drawNode(lines []GraphLine, n *GraphNode, col int, isRoot bool) []GraphLine {
 	lanes := strings.Repeat("│ ", col)
 	for i, child := range n.Children {
 		if i == 0 {
-			drawNode(b, child, col, false)
+			lines = drawNode(lines, child, col, false)
 			continue
 		}
-		drawNode(b, child, col+1, false)
-		writeLine(b, lanes+"├─╯")
+		lines = drawNode(lines, child, col+1, false)
+		lines = append(lines, GraphLine{Text: lanes + "├─╯"})
 	}
+	first := GraphLine{Text: lanes + n.Marker, Node: n, Column: 2*col + 2}
+	if len(n.Lines) == 0 {
+		return append(lines, first)
+	}
+	first.Text = trimLine(first.Text + " " + oneLine(n.Lines[0]))
+	lines = append(lines, first)
 	below := "│ "
 	if isRoot {
 		below = "  "
 	}
-	for i, line := range n.Lines {
-		if i == 0 {
-			writeLine(b, lanes+n.Marker+" "+oneLine(line))
-		} else {
-			writeLine(b, lanes+below+oneLine(line))
-		}
+	for _, line := range n.Lines[1:] {
+		lines = append(lines, GraphLine{Text: trimLine(lanes + below + oneLine(line))})
 	}
-	if len(n.Lines) == 0 {
-		writeLine(b, lanes+n.Marker)
-	}
+	return lines
 }
 
-func writeLine(b *strings.Builder, s string) {
-	b.WriteString(strings.TrimRight(s, " ") + "\n")
-}
+func trimLine(s string) string { return strings.TrimRight(s, " ") }

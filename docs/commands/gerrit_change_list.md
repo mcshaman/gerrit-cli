@@ -53,8 +53,10 @@ gerrit change list [search operators...] [flags]
   -A, --all-projects      don't limit the list to the current repository's project
   -b, --branch string     only changes targeting this branch
   -h, --help              help for list
+  -i, --interactive       open the interactive view on a terminal, whatever the settings say (env GERRIT_INTERACTIVE)
       --json              print JSON
   -n, --limit int         list at most this many changes (0 for the server's limit) (default 25)
+  -I, --no-interactive    print the output instead of opening the interactive view
   -o, --owner string      only changes owned by this account ("self" for you)
   -p, --project string    only changes in this project
   -r, --reviewer string   only changes this account reviews ("self" for you)
@@ -66,8 +68,6 @@ gerrit change list [search operators...] [flags]
 
 ```
       --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
-      --no-pager      don't page the output
-      --pager         page the output with the pager (env GERRIT_PAGER), even of a command that doesn't by default
       --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
       --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
 ```

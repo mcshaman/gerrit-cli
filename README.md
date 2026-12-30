@@ -135,25 +135,20 @@ gpg-agent. To run one command without the token, over ssh only, set the variable
 in front of it, e.g. `GERRIT_HTTP_TOKEN_COMMAND= gerrit change chain`; delete
 `http_token_command` from the config file to stop using it.
 
-### Pager
+### Interactive view
 
-Like git, `gerrit` shows long output through a pager when it prints to a terminal: `change
-list`, `change view`, `change chain`, `project list`, `group list` and `group members` do so
-by default. `--pager` pages any command's output and `--no-pager` turns paging off, for one
-command. `less` gets `LESS=FRX` unless you set `LESS`, so output that fits on the screen
-is printed as usual and keeps its colour. The pager starts with the first output, so an error
-before then, such as an unreachable server, shows without one.
+On a terminal, `change list`, `change view`, `change chain`, `project list`, `group list` and
+`group members` open their output in a full-screen view, and quitting it puts the screen back
+as it was. `↑`/`↓` (or `k`/`j`) scroll, space and `b` go a page down and up, `d` and `u` half
+a page, `g` and `G` to the top and bottom, and `q` quits.
 
-| Config file | Environment                  | Default                                                 |
-| ----------- | ---------------------------- | ------------------------------------------------------- |
-| `pager`     | `GERRIT_PAGER`, then `PAGER` | `less`; run by `sh`, so it can hold options (`less -S`) |
+`-I` (`--no-interactive`) prints the output instead, as piped output and `--json` always are.
+To make that the default, turn the view off in the settings; `-i` (`--interactive`) then opens
+it for one command.
 
-`GERRIT_PAGER` beats the config file, which beats `PAGER`. To turn paging off, set the pager
-to `cat` or to nothing:
-
-```yaml
-pager: cat
-```
+| Config file   | Environment          | Default |
+| ------------- | -------------------- | ------- |
+| `interactive` | `GERRIT_INTERACTIVE` | `true`  |
 
 ## Usage
 

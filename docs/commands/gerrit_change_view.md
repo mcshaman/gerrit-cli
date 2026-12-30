@@ -42,17 +42,17 @@ gerrit change view [<number|Change-Id>] [flags]
 ### Options
 
 ```
-      --all-comments   show every comment, not only the latest 5
-  -h, --help           help for view
-      --json           print JSON
+      --all-comments     show every comment, not only the latest 5
+  -h, --help             help for view
+  -i, --interactive      open the interactive view on a terminal, whatever the settings say (env GERRIT_INTERACTIVE)
+      --json             print JSON
+  -I, --no-interactive   print the output instead of opening the interactive view
 ```
 
 ### Options inherited from parent commands
 
 ```
       --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
-      --no-pager      don't page the output
-      --pager         page the output with the pager (env GERRIT_PAGER), even of a command that doesn't by default
       --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
       --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
 ```
