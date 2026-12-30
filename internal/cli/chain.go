@@ -24,7 +24,7 @@ func newChangeChainCmd(st *state) *cobra.Command {
 			"its branch: the changes it is built on (marked ○, the change itself ●), and every\n" +
 			"open change built on it or on one of the open changes below it, or on an older\n" +
 			"patch set of the merged change at the bottom, each branch in a column of its own.\n" +
-			"Each change shows its subject, then its number, what the web UI's Relation chain\n" +
+			"Each change shows its number and subject, then what the web UI's Relation chain\n" +
 			"says about it, in its colours, and its owner:\n\n" +
 			"  Not current         the chain is built on a patch set the change has replaced\n" +
 			"                      (also \"Merged, not current\" and \"Abandoned, not current\")\n" +
@@ -201,7 +201,7 @@ const mergeConflict = "Merge Conflict"
 
 const notCurrentColor output.Color = "97;48;5;166" // white on orange
 
-// chainNode is a change in the graph: its subject, then its number, state and owner. A
+// chainNode is a change in the graph: its number and subject, then its state and owner. A
 // greyed-out change has its subject in grey.
 func chainNode(l gerrit.Link, asked, greyed, color bool) *output.GraphNode {
 	marker, style := "○", output.Color("")
@@ -226,11 +226,12 @@ func chainNode(l gerrit.Link, asked, greyed, color bool) *output.GraphNode {
 	if l.Change.Submittable {
 		subject += " " + output.Paint(color, output.Green, "✓")
 	}
-	number := strconv.Itoa(l.Change.Number) + " " + chainTags(l, color)
+	details := chainTags(l, color)
 	if name := l.Change.Owner.Display(); name != "" {
-		number += " " + output.Paint(color, grey, name)
+		details += " " + output.Paint(color, grey, name)
 	}
-	return &output.GraphNode{Marker: marker, Lines: []string{subject, number}}
+	title := strconv.Itoa(l.Change.Number) + "  " + subject
+	return &output.GraphNode{Marker: marker, Lines: []string{title, details}}
 }
 
 // chainTags are the change's state and, when it conflicts with its branch, Merge Conflict

@@ -211,8 +211,8 @@ work at the top level. Every command has examples in `--help`, and the full refe
 - **`change chain`** draws the stack a change is in as a graph, newest first, down to its
   branch, like `git log --graph`: the changes it is built on, and every open change built on
   it or beside it (including on an older patch set of the merged change at the bottom), each
-  branch in a column of its own. Each change shows its subject, its
-  number and what the web UI's Relation chain says about it, in its colours: Not current
+  branch in a column of its own. Each change shows its number and
+  subject, then what the web UI's Relation chain says about it, in its colours: Not current
   (the chain is built on a replaced patch set), Indirect relation, Merge Conflict (it needs
   a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active, then its
   owner. `--owner self` (or any account) leaves out the side branches with none of that

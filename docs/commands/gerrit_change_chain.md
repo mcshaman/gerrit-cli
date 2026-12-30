@@ -8,7 +8,7 @@ Draws the relation chain a change belongs to as a graph, newest first, down to
 its branch: the changes it is built on (marked ○, the change itself ●), and every
 open change built on it or on one of the open changes below it, or on an older
 patch set of the merged change at the bottom, each branch in a column of its own.
-Each change shows its subject, then its number, what the web UI's Relation chain
+Each change shows its number and subject, then what the web UI's Relation chain
 says about it, in its colours, and its owner:
 
   Not current         the chain is built on a patch set the change has replaced
