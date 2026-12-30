@@ -117,7 +117,7 @@ func TestCheckoutExistingBranch(t *testing.T) {
 	// The branch moved on: stop, unless --force.
 	e.git.Branches["change/1/1"] = patchSet2
 	res := e.run(t, "checkout", "1", "-s", "1", "--host", "review.example.com")
-	if res.err == nil || !strings.Contains(res.err.Error(), "pass --force") {
+	if res.err == nil || !strings.Contains(res.err.Error(), "--patch-set 1 --force") {
 		t.Fatalf("checkout of a moved branch: error = %v, want a hint about --force", res.err)
 	}
 	e.mustRun(t, "", "checkout", "1", "-s", "1", "--force", "--host", "review.example.com")

@@ -101,7 +101,8 @@ func CheckoutArgs(c Checkout) ([][]string, error) {
 	if c.Tip != "" {
 		if !c.Force {
 			return nil, fmt.Errorf("%s has commits that aren't patch set %d: switch to it with "+
-				"`git switch %s`, or pass --force to reset it to the patch set", branch, c.PatchSet, branch)
+				"`git switch %s`, or reset it to the patch set with `gerrit checkout %d --patch-set %d --force`",
+				branch, c.PatchSet, branch, c.Change, c.PatchSet)
 		}
 		create = "--force-create"
 	}

@@ -266,3 +266,48 @@ func TestChangeViewParent(t *testing.T) {
 		t.Errorf("change view = %q, want the parent commit and no relation chain", res.stdout)
 	}
 }
+
+func TestChangeChainPick(t *testing.T) {
+	e := chainEnv(t)
+	e.terminal = true
+	e.remote = "ssh://review.example.com:29418/tools/cli"
+	e.fake.Reply(fixture(t, "chain_patch_sets.json"),
+		"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:8")
+
+	// Quitting leaves the clone alone.
+	e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	if len(e.pages) != 1 || len(e.git.Calls()) != 0 {
+		t.Fatalf("%d views and git calls %q, want one view and no git", len(e.pages), e.git.Calls())
+	}
+	page := e.pages[0]
+	lines := strings.Split(page.Text, "\n")
+	var titles []string
+	for _, item := range page.Items {
+		titles = append(titles, string([]rune(lines[item.Line])[item.Column:]))
+	}
+	want := []string{
+		"13  Colour the usage", "10  Print the usage", "12  Document the exit codes",
+		"11  Add a --verbose flag", "9  Validate the flags", "8  Parse the flags ✓",
+	}
+	if !slices.Equal(titles, want) || page.Selected != 1 || page.Action != "check out" {
+		t.Fatalf("items = %q with %d selected to %q, want %q with 10 selected", titles, page.Selected, page.Action, want)
+	}
+
+	// Picking 8, which the chain is built on patch set 1 of, checks out its latest, 2.
+	e.pick = 5
+	e.mustRun(t, "", "change", "chain", "10", "--host", "review.example.com")
+	calls := e.git.Calls()
+	if len(calls) != 4 || !slices.Equal(calls[0], []string{"fetch", "--", "origin", "refs/changes/08/8/2", "refs/heads/main"}) ||
+		!slices.Equal(calls[1], []string{"switch", "--create", "change/8/2", "FETCH_HEAD"}) {
+		t.Fatalf("git calls = %q, want patch set 2 of 8 checked out", calls)
+	}
+	e.git.Branches["change/8/2"] = "moved"
+	if res := e.run(t, "change", "chain", "10", "--host", "review.example.com"); res.err == nil ||
+		!strings.Contains(res.err.Error(), "gerrit checkout 8 --patch-set 2 --force") {
+		t.Fatalf("picking a change whose branch has moved: error = %v, want how to reset it", res.err)
+	}
+	e.fake.Fail(errors.New("down"), "query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:8")
+	if res := e.run(t, "change", "chain", "10", "--host", "review.example.com"); res.err == nil {
+		t.Fatal("picking a change with the server down: error = nil")
+	}
+}

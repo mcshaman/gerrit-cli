@@ -7,6 +7,7 @@ import (
 
 	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
+	"github.com/mcshaman/gerrit-cli/internal/interactive"
 	"github.com/mcshaman/gerrit-cli/internal/output"
 
 	"github.com/spf13/cobra"
@@ -37,6 +38,9 @@ func newChangeChainCmd(st *state) *cobra.Command {
 			"access token (see `gerrit --help`): with one, it asks Gerrit's REST API about\n" +
 			"each open change in the chain. If the token is set but the REST API can't be\n" +
 			"reached with it, it stops with the error.\n\n" +
+			"On a terminal it opens an interactive view with the cursor on the change: up and\n" +
+			"down move between the changes, Enter checks out the latest patch set of the one\n" +
+			"the cursor is on, as `gerrit change checkout` does, and q quits.\n\n" +
 			"--owner leaves out the side branches with none of the account's changes, and\n" +
 			"greys out the others' changes in the line, which stays whole down to the branch.\n\n" +
 			"Without a change, it uses the one HEAD belongs to (the Change-Id in its commit\n" +
@@ -45,6 +49,7 @@ func newChangeChainCmd(st *state) *cobra.Command {
 		Example: "  gerrit change chain\n" +
 			"  gerrit change chain 12345\n" +
 			"  gerrit change chain 12345 --owner self\n" +
+			"  gerrit change chain 12345 --no-interactive\n" +
 			"  gerrit change chain 12345 --json",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: st.completeFirstArg(completion.Changes),
@@ -125,7 +130,47 @@ func (st *state) showChain(cmd *cobra.Command, args []string, owner string, asJS
 			"and it's built on its branch.\n", ch.Number)
 		return err
 	}
-	return output.Graph(out, chainGraph(chain, ch.Number, owned, st.color(out)))
+	root, nodes := chainGraph(chain, ch.Number, owned, st.color(out))
+	if st.view != nil {
+		st.pickChange(cmd, c, output.GraphLines(root), nodes, ch.Number)
+	}
+	return output.Graph(out, root)
+}
+
+// pickChange lets the user pick a change of the chain drawn as lines in the interactive view,
+// starting on asked, to check out its latest patch set. nodes are the changes' nodes, by
+// number.
+func (st *state) pickChange(
+	cmd *cobra.Command,
+	c gerrit.Client,
+	lines []output.GraphLine,
+	nodes map[int]*output.GraphNode,
+	asked int,
+) {
+	numberOf := map[*output.GraphNode]int{}
+	for number, node := range nodes {
+		numberOf[node] = number
+	}
+	var numbers []int
+	for i, l := range lines {
+		number, ok := numberOf[l.Node]
+		if !ok {
+			continue
+		}
+		if number == asked {
+			st.view.selected = len(numbers)
+		}
+		numbers = append(numbers, number)
+		st.view.items = append(st.view.items, interactive.Item{Line: i, Lines: len(l.Node.Lines), Column: l.Column})
+	}
+	st.view.action = "check out"
+	st.view.pick = func(item int) error {
+		ch, err := gerrit.ResolveChangeWithPatchSets(cmd.Context(), c, strconv.Itoa(numbers[item]))
+		if err != nil {
+			return err
+		}
+		return st.checkout(cmd, ch, checkoutOptions{remote: defaultRemote})
+	}
 }
 
 // chainReport is the chain for --json; owned, when not nil, says which changes --owner's
@@ -161,14 +206,20 @@ func chainReport(asked int, chain gerrit.Chain, owned map[int]bool) chainJSON {
 }
 
 // chainGraph is the chain as a graph on its branch, with asked, the change asked for, marked,
-// and, when owned isn't nil, the changes not in it greyed out.
-func chainGraph(chain gerrit.Chain, asked int, owned map[int]bool, color bool) *output.GraphNode {
-	nodes := map[int]*output.GraphNode{}
+// and, when owned isn't nil, the changes not in it greyed out. nodes are the changes' nodes,
+// by number.
+func chainGraph(
+	chain gerrit.Chain,
+	asked int,
+	owned map[int]bool,
+	color bool,
+) (root *output.GraphNode, nodes map[int]*output.GraphNode) {
+	nodes = map[int]*output.GraphNode{}
 	for _, l := range chain.Links {
 		n := l.Change.Number
 		nodes[n] = chainNode(l, n == asked, owned != nil && !owned[n], color)
 	}
-	root := &output.GraphNode{Marker: "◆", Lines: []string{chain.Branch}}
+	root = &output.GraphNode{Marker: "◆", Lines: []string{chain.Branch}}
 	// Links come newest first, so the first change built on a change is the one to keep in
 	// its column.
 	for _, l := range chain.Links {
@@ -178,7 +229,7 @@ func chainGraph(chain gerrit.Chain, asked int, owned map[int]bool, color bool) *
 		}
 		parent.Children = append(parent.Children, nodes[l.Change.Number])
 	}
-	return root
+	return root, nodes
 }
 
 // chainStateColors are the colours of the chain's states, as ANSI text and background

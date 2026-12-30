@@ -24,6 +24,10 @@ access token (see `gerrit --help`): with one, it asks Gerrit's REST API about
 each open change in the chain. If the token is set but the REST API can't be
 reached with it, it stops with the error.
 
+On a terminal it opens an interactive view with the cursor on the change: up and
+down move between the changes, Enter checks out the latest patch set of the one
+the cursor is on, as `gerrit change checkout` does, and q quits.
+
 --owner leaves out the side branches with none of the account's changes, and
 greys out the others' changes in the line, which stays whole down to the branch.
 
@@ -41,6 +45,7 @@ gerrit change chain [<number|Change-Id>] [flags]
   gerrit change chain
   gerrit change chain 12345
   gerrit change chain 12345 --owner self
+  gerrit change chain 12345 --no-interactive
   gerrit change chain 12345 --json
 ```
 

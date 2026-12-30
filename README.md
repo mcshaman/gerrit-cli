@@ -140,7 +140,9 @@ in front of it, e.g. `GERRIT_HTTP_TOKEN_COMMAND= gerrit change chain`; delete
 On a terminal, `change list`, `change view`, `change chain`, `project list`, `group list` and
 `group members` open their output in a full-screen view, and quitting it puts the screen back
 as it was. `↑`/`↓` (or `k`/`j`) scroll, space and `b` go a page down and up, `d` and `u` half
-a page, `g` and `G` to the top and bottom, and `q` quits.
+a page, `g` and `G` to the top and bottom, and `q` quits. In `change chain` these keys move a
+cursor between the changes instead, `←`/`→` show the rest of long lines, and Enter checks out
+the latest patch set of the change the cursor is on, as `gerrit checkout` does, and quits.
 
 `-I` (`--no-interactive`) prints the output instead, as piped output and `--json` always are.
 To make that the default, turn the view off in the settings; `-i` (`--interactive`) then opens
@@ -159,7 +161,7 @@ gerrit change list --reviewer self -A        # changes you review, in every proj
 gerrit change list --status merged -n 10     # recently merged
 gerrit change list -A owner:alice -is:wip    # any Gerrit search operator; Tab completes them
 gerrit change view 12345                     # status, votes, files, latest comments
-gerrit change chain                          # the stack you're on, and what's built beside it
+gerrit change chain                          # the stack you're on; Enter checks out another change
 gerrit change chain --owner self             # ... with only the side branches that have your changes
 gerrit group members "Release Team"
 

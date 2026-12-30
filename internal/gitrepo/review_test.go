@@ -97,7 +97,7 @@ func TestCheckoutArgs(t *testing.T) {
 	}{
 		{name: "new branch", want: fetchAndCreate("--create")},
 		{name: "branch at the patch set", tip: "abc", want: [][]string{{"switch", "--", "change/12/3"}}},
-		{name: "branch moved", tip: "def", err: "pass --force"},
+		{name: "branch moved", tip: "def", err: "gerrit checkout 12 --patch-set 3 --force"},
 		{name: "branch moved, forced", tip: "def", force: true, want: fetchAndCreate("--force-create")},
 	}
 	for _, tt := range tests {
