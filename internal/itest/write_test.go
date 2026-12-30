@@ -159,10 +159,10 @@ func TestRelationChain(t *testing.T) {
 	// Beside 10, 11 on 9 and 12 on 11; and 13 on patch set 1 of 10, which is at 2.
 	out := gerrit(t, "change", "chain", "10")
 	for _, want := range []string{
-		"● Print the usage\n│ 10 (Active) Administrator\n",
-		"│ 13 (Indirect relation) Administrator\n",
-		"│ ○ Add a --verbose flag\n│ │ 11 (Active) Administrator\n├─╯\n",
-		"○ Parse the flags ✓\n│ 8 (Not current) Administrator\n◆ main\n",
+		"● 10  Print the usage\n│ (Active) Administrator\n",
+		"○ 13  Colour the usage\n│ (Indirect relation) Administrator\n",
+		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n├─╯\n",
+		"○ 8  Parse the flags ✓\n│ (Not current) Administrator\n◆ main\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("chain of 10 = %q, want it to contain %q", out, want)
@@ -173,7 +173,7 @@ func TestRelationChain(t *testing.T) {
 	if mine := gerrit(t, "change", "chain", "10", "--owner", "admin"); mine != out {
 		t.Fatalf("chain of 10 --owner admin = %q, want all of it, %q", mine, out)
 	}
-	if want := "● Print the usage\n│ 10 (Active) Administrator\n○ Validate the flags\n"; !strings.HasPrefix(
+	if want := "● 10  Print the usage\n│ (Active) Administrator\n○ 9  Validate the flags\n"; !strings.HasPrefix(
 		gerrit(t, "change", "chain", "10", "--owner", "alice"), want) {
 		t.Fatalf("chain of 10 --owner alice, want only the line, starting %q", want)
 	}

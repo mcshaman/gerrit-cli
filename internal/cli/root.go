@@ -19,8 +19,8 @@ import (
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
 	"github.com/mcshaman/gerrit-cli/internal/gerritrest"
 	"github.com/mcshaman/gerrit-cli/internal/gitrepo"
+	"github.com/mcshaman/gerrit-cli/internal/interactive"
 	"github.com/mcshaman/gerrit-cli/internal/output"
-	"github.com/mcshaman/gerrit-cli/internal/pager"
 	"github.com/mcshaman/gerrit-cli/internal/sshexec"
 
 	"github.com/spf13/cobra"
@@ -64,11 +64,12 @@ type Deps struct {
 	StartRefresh func(args []string) error
 	// Color reports whether output to w may use colour. nil means never.
 	Color func(w io.Writer) bool
-	// Terminal reports whether w is a terminal, so output to it may be paged. nil means never.
-	Terminal func(w io.Writer) bool
-	// StartPager runs the pager command with its output going to out and its errors to
-	// errOut. What is written to the writer it returns is paged; Close waits for the pager.
-	StartPager func(command string, out, errOut io.Writer) (io.WriteCloser, error)
+	// Terminal reports whether in and out are a terminal the interactive view can use. nil
+	// means never.
+	Terminal func(in io.Reader, out io.Writer) bool
+	// Show shows page in the interactive view until the user quits, and returns the index of
+	// the item they picked, or interactive.None.
+	Show func(ctx context.Context, in io.Reader, out io.Writer, page interactive.Page) (int, error)
 }
 
 // DefaultDeps connects through the system ssh binary and reads the user's config file.
@@ -89,10 +90,8 @@ func DefaultDeps() Deps {
 		Now:             time.Now,
 		StartRefresh:    startDetached,
 		Color:           output.ColorTerminal,
-		Terminal:        output.Terminal,
-		StartPager: func(command string, out, errOut io.Writer) (io.WriteCloser, error) {
-			return pager.Start(command, out, errOut)
-		},
+		Terminal:        interactive.Supported,
+		Show:            interactive.Show,
 	}
 }
 
@@ -164,13 +163,11 @@ type state struct {
 	tokenRun bool
 	token    string
 	tokenErr error
-	// The pager command ("cat" or "" for none), and the --pager and --no-pager flags.
-	pager    string
-	usePager bool
-	noPager  bool
-	// While output is paged: what commands write to, and the output the pager shows on.
-	paged    io.Writer
-	pagedOut io.Writer
+	// Whether commands that list or show things open the interactive view.
+	interactive bool
+	// view collects the running command's output for the interactive view; nil when the
+	// output is printed.
+	view *view
 }
 
 // NewRootCmd builds the full command tree.
@@ -205,9 +202,6 @@ func NewRootCmd(deps Deps) *cobra.Command {
 	f.StringVar(&st.flags.Host, "host", "", "Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)")
 	f.IntVar(&st.flags.Port, "port", DefaultPort, "Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT)")
 	f.StringVar(&st.flags.User, "user", "", "Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)")
-	f.BoolVar(&st.usePager, "pager", false,
-		"page the output with the pager (env GERRIT_PAGER), even of a command that doesn't by default")
-	f.BoolVar(&st.noPager, "no-pager", false, "don't page the output")
 
 	root.AddGroup(
 		&cobra.Group{ID: commandsGroup, Title: "Commands:"},
@@ -234,7 +228,6 @@ func NewRootCmd(deps Deps) *cobra.Command {
 		deprecated(newReviewerCmd(st)),
 	)
 	offerNothingByDefault(root)
-	st.pageOutput(root)
 	return root
 }
 
@@ -243,12 +236,9 @@ func (st *state) resolve(cmd *cobra.Command) {
 	st.opts = Options{Port: DefaultPort}
 	st.sources = map[string]string{"host": notSet, "port": byDefault, "user": notSet, "ssh_command": byDefault,
 		"http_url": byDefault, "http_user": byDefault, "http_token": notSet, "http_token_command": notSet,
-		"pager": byDefault,
+		"interactive": byDefault,
 	}
-	st.pager = pager.Default
-	if v, ok := os.LookupEnv("PAGER"); ok {
-		st.pager, st.sources["pager"] = v, "env PAGER"
-	}
+	st.interactive = true
 	st.err = st.loadConfig()
 	if st.err == nil {
 		st.err = st.applyEnv()
@@ -307,8 +297,8 @@ func (st *state) loadConfig() error {
 	if file.HTTPTokenCommand != "" {
 		st.opts.HTTPTokenCommand, st.sources["http_token_command"] = file.HTTPTokenCommand, fromConfigFile
 	}
-	if file.Pager != nil {
-		st.pager, st.sources["pager"] = *file.Pager, fromConfigFile
+	if file.Interactive != nil {
+		st.interactive, st.sources["interactive"] = *file.Interactive, fromConfigFile
 	}
 	return nil
 }
@@ -335,8 +325,12 @@ func (st *state) applyEnv() error {
 	if v, ok := os.LookupEnv("GERRIT_HTTP_TOKEN_COMMAND"); ok {
 		st.opts.HTTPTokenCommand, st.sources["http_token_command"] = v, "env GERRIT_HTTP_TOKEN_COMMAND"
 	}
-	if v, ok := os.LookupEnv("GERRIT_PAGER"); ok {
-		st.pager, st.sources["pager"] = v, "env GERRIT_PAGER"
+	if v, ok := os.LookupEnv("GERRIT_INTERACTIVE"); ok {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("GERRIT_INTERACTIVE=%q is not true or false", v)
+		}
+		st.interactive, st.sources["interactive"] = on, "env GERRIT_INTERACTIVE"
 	}
 	if v, ok := os.LookupEnv("GERRIT_PORT"); ok {
 		port, err := strconv.Atoi(v)

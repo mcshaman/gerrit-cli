@@ -26,11 +26,11 @@ func newChangeCmd(st *state) *cobra.Command {
 			"  gerrit change submit 12345",
 	}
 	cmd.AddCommand(
-		paged(newChangeListCmd(st)),
-		paged(newChangeViewCmd(st)),
+		st.viewed(newChangeListCmd(st)),
+		st.viewed(newChangeViewCmd(st)),
 		newChangeTopicCmd(st),
 		newChangeRebaseCmd(st),
-		paged(newChangeChainCmd(st)),
+		st.viewed(newChangeChainCmd(st)),
 		newCheckoutCmd(st),
 		newOpenCmd(st),
 		newPushCmd(st),

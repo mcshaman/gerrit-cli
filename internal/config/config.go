@@ -36,9 +36,9 @@ type Settings struct {
 	// gerrit-cli", so the token needn't be stored in this file. HTTPToken wins when both
 	// are set.
 	HTTPTokenCommand string `yaml:"http_token_command,omitempty"`
-	// Pager pages the output of commands that list or show things, e.g. "less -S"; "cat" or
-	// "" turns paging off. nil means not set, so $PAGER or less decides.
-	Pager *string `yaml:"pager,omitempty"`
+	// Interactive says whether commands that list or show things open the interactive view
+	// on a terminal. nil means not set, which is yes.
+	Interactive *bool `yaml:"interactive,omitempty"`
 }
 
 // DefaultPath returns where the config file lives: $GERRIT_CONFIG when set, otherwise

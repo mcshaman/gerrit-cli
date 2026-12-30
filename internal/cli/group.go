@@ -17,7 +17,7 @@ func newGroupCmd(st *state) *cobra.Command {
 		Example: "  gerrit group list --member alice\n" +
 			`  gerrit group members "Release Team"`,
 	}
-	cmd.AddCommand(paged(newGroupListCmd(st)), paged(newGroupMembersCmd(st)))
+	cmd.AddCommand(st.viewed(newGroupListCmd(st)), st.viewed(newGroupMembersCmd(st)))
 	return cmd
 }
 

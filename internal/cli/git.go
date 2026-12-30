@@ -59,7 +59,7 @@ func newPushCmd(st *state) *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVarP(&branch, "branch", "b", "", "target branch (default: the branch the current branch tracks)")
-	f.StringVar(&remote, "remote", "origin", "git remote of the Gerrit server")
+	f.StringVar(&remote, "remote", defaultRemote, "git remote of the Gerrit server")
 	f.StringVarP(&o.Topic, "topic", "t", "", "set the changes' topic")
 	f.StringArrayVarP(&o.Reviewers, "reviewer", "r", nil, "add a reviewer (repeatable)")
 	f.StringArrayVar(&o.CC, "cc", nil, "CC someone (repeatable)")
@@ -112,42 +112,59 @@ func newCheckoutCmd(st *state) *cobra.Command {
 					latest.Number, ch.Number)
 				return err
 			}
-			git := st.deps.Git
-			if err := checkRemoteProject(cmd, git, remote, ch); err != nil {
-				return err
-			}
-			co, err := checkoutOf(ch, patchSet)
-			if err != nil {
-				return err
-			}
-			co.Remote, co.Force = remote, force
-			if co.Tip, err = git.BranchTip(cmd.Context(), gitrepo.ChangeBranch(co.Change, co.PatchSet)); err != nil {
-				return err
-			}
-			commands, err := gitrepo.CheckoutArgs(co)
-			if err != nil {
-				return err
-			}
-			for _, gitArgs := range commands {
-				if dryRun {
-					if _, err := fmt.Fprintln(cmd.OutOrStdout(), git.CommandLine(gitArgs...)); err != nil {
-						return err
-					}
-					continue
-				}
-				if err := git.Run(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), gitArgs...); err != nil {
-					return fmt.Errorf("check out change %d: %w", ch.Number, err)
-				}
-			}
-			return nil
+			return st.checkout(cmd, ch, checkoutOptions{patchSet: patchSet, remote: remote, force: force, dryRun: dryRun})
 		},
 	}
 	f := cmd.Flags()
 	f.IntVarP(&patchSet, "patch-set", "s", 0, "patch set to check out (default: the current one)")
-	f.StringVar(&remote, "remote", "origin", "git remote of the Gerrit server")
+	f.StringVar(&remote, "remote", defaultRemote, "git remote of the Gerrit server")
 	f.BoolVar(&force, "force", false, "reset the patch set's branch even if you committed there")
 	f.BoolVar(&dryRun, "dry-run", false, "print the git commands instead of running them")
 	return cmd
+}
+
+// defaultRemote is the git remote of the Gerrit server when none is given.
+const defaultRemote = "origin"
+
+// checkoutOptions say how to check out a change.
+type checkoutOptions struct {
+	patchSet int // 0 means the current one
+	remote   string
+	force    bool // reset the patch set's branch even if it has moved
+	dryRun   bool // print the git commands instead of running them
+}
+
+// checkout fetches a patch set of ch, which needs its patch sets
+// (gerrit.ResolveChangeWithPatchSets), and switches to it in a local branch.
+func (st *state) checkout(cmd *cobra.Command, ch gerrit.Change, o checkoutOptions) error {
+	git := st.deps.Git
+	if err := checkRemoteProject(cmd, git, o.remote, ch); err != nil {
+		return err
+	}
+	co, err := checkoutOf(ch, o.patchSet)
+	if err != nil {
+		return err
+	}
+	co.Remote, co.Force = o.remote, o.force
+	if co.Tip, err = git.BranchTip(cmd.Context(), gitrepo.ChangeBranch(co.Change, co.PatchSet)); err != nil {
+		return err
+	}
+	commands, err := gitrepo.CheckoutArgs(co)
+	if err != nil {
+		return err
+	}
+	for _, gitArgs := range commands {
+		if o.dryRun {
+			if _, err := fmt.Fprintln(cmd.OutOrStdout(), git.CommandLine(gitArgs...)); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := git.Run(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), gitArgs...); err != nil {
+			return fmt.Errorf("check out change %d: %w", ch.Number, err)
+		}
+	}
+	return nil
 }
 
 func newOpenCmd(st *state) *cobra.Command {

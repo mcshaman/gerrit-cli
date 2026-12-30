@@ -8,7 +8,7 @@ Draws the relation chain a change belongs to as a graph, newest first, down to
 its branch: the changes it is built on (marked ○, the change itself ●), and every
 open change built on it or on one of the open changes below it, or on an older
 patch set of the merged change at the bottom, each branch in a column of its own.
-Each change shows its subject, then its number, what the web UI's Relation chain
+Each change shows its number and subject, then what the web UI's Relation chain
 says about it, in its colours, and its owner:
 
   Not current         the chain is built on a patch set the change has replaced
@@ -23,6 +23,10 @@ Merge Conflict needs the server to support the is:mergeable search, or an HTTP
 access token (see `gerrit --help`): with one, it asks Gerrit's REST API about
 each open change in the chain. If the token is set but the REST API can't be
 reached with it, it stops with the error.
+
+On a terminal it opens an interactive view with the cursor on the change: up and
+down move between the changes, Enter checks out the latest patch set of the one
+the cursor is on, as `gerrit change checkout` does, and q quits.
 
 --owner leaves out the side branches with none of the account's changes, and
 greys out the others' changes in the line, which stays whole down to the branch.
@@ -41,23 +45,24 @@ gerrit change chain [<number|Change-Id>] [flags]
   gerrit change chain
   gerrit change chain 12345
   gerrit change chain 12345 --owner self
+  gerrit change chain 12345 --no-interactive
   gerrit change chain 12345 --json
 ```
 
 ### Options
 
 ```
-  -h, --help           help for chain
-      --json           print JSON
-  -o, --owner string   only side branches with changes owned by this account ("self" for you)
+  -h, --help             help for chain
+  -i, --interactive      open the interactive view on a terminal, whatever the settings say (env GERRIT_INTERACTIVE)
+      --json             print JSON
+  -I, --no-interactive   print the output instead of opening the interactive view
+  -o, --owner string     only side branches with changes owned by this account ("self" for you)
 ```
 
 ### Options inherited from parent commands
 
 ```
       --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
-      --no-pager      don't page the output
-      --pager         page the output with the pager (env GERRIT_PAGER), even of a command that doesn't by default
       --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
       --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
 ```

@@ -43,6 +43,7 @@ var recordings = []recording{
 	{"change_current.json", []string{"query", "--format=JSON", "--current-patch-set", "--", "change:1"}},
 	{"change_patch_sets.json", []string{"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:1"}},
 	{"chain_top.json", []string{"query", "--format=JSON", "--current-patch-set", "--dependencies", "--", "change:10"}},
+	{"chain_patch_sets.json", []string{"query", "--format=JSON", "--current-patch-set", "--patch-sets", "--", "change:8"}},
 	{"chain_open.json", []string{
 		"query", "--format=JSON", "--current-patch-set", "--dependencies", "--",
 		"project:tools/cli", "branch:main", "status:open",

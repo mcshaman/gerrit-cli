@@ -16,7 +16,7 @@ func newProjectCmd(st *state) *cobra.Command {
 		Short:   "Work with projects (repositories)",
 		Example: "  gerrit project list --prefix tools/",
 	}
-	cmd.AddCommand(paged(newProjectListCmd(st)))
+	cmd.AddCommand(st.viewed(newProjectListCmd(st)))
 	return cmd
 }
 

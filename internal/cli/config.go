@@ -10,7 +10,6 @@ import (
 
 	"github.com/mcshaman/gerrit-cli/internal/config"
 	"github.com/mcshaman/gerrit-cli/internal/output"
-	"github.com/mcshaman/gerrit-cli/internal/pager"
 
 	"github.com/spf13/cobra"
 )
@@ -95,7 +94,7 @@ type configView struct {
 	HTTPUser         string            `json:"httpUser"`
 	HTTPTokenSet     bool              `json:"httpTokenSet"` // never the token itself
 	HTTPTokenCommand string            `json:"httpTokenCommand"`
-	Pager            string            `json:"pager"` // "" or "cat" means paging is off
+	Interactive      bool              `json:"interactive"`
 	Sources          map[string]string `json:"sources"`
 	ConfigFile       string            `json:"configFile"`
 	ConfigFileFound  bool              `json:"configFileFound"`
@@ -119,7 +118,7 @@ func newConfigShowCmd(st *state) *cobra.Command {
 					Host: st.opts.Host, Port: st.opts.Port, User: st.opts.User, SSHCommand: st.opts.SSHCommand,
 					HTTPURL: st.opts.HTTPURL, HTTPUser: st.opts.HTTPUser, HTTPTokenSet: st.opts.HTTPToken != "",
 					HTTPTokenCommand: st.opts.HTTPTokenCommand,
-					Pager:            st.pager,
+					Interactive:      st.interactive,
 					Sources:          st.sources,
 					ConfigFile:       st.configPath, ConfigFileFound: st.configFound,
 				})
@@ -141,7 +140,7 @@ func newConfigShowCmd(st *state) *cobra.Command {
 				{"http_user", orDefault(st.opts.HTTPUser, "(user)"), st.sources["http_user"]},
 				{"http_token", tokenState(st.opts.HTTPToken, st.opts.HTTPTokenCommand), st.sources["http_token"]},
 				{"http_token_command", orNotSet(st.opts.HTTPTokenCommand), st.sources["http_token_command"]},
-				{"pager", pagerState(st.pager), st.sources["pager"]},
+				{"interactive", strconv.FormatBool(st.interactive), st.sources["interactive"]},
 			}
 			if err := output.Table(out, []string{"SETTING", "VALUE", "SOURCE"}, rows); err != nil {
 				return err
@@ -175,18 +174,6 @@ func tokenState(token, command string) string {
 		return "(from http_token_command)"
 	default:
 		return "(not set: no REST API features)"
-	}
-}
-
-// pagerState is the pager command, saying when it turns paging off.
-func pagerState(command string) string {
-	switch {
-	case strings.TrimSpace(command) == "":
-		return "(empty: no paging)"
-	case pager.Off(command):
-		return command + " (no paging)"
-	default:
-		return command
 	}
 }
 

@@ -135,25 +135,22 @@ gpg-agent. To run one command without the token, over ssh only, set the variable
 in front of it, e.g. `GERRIT_HTTP_TOKEN_COMMAND= gerrit change chain`; delete
 `http_token_command` from the config file to stop using it.
 
-### Pager
+### Interactive view
 
-Like git, `gerrit` shows long output through a pager when it prints to a terminal: `change
-list`, `change view`, `change chain`, `project list`, `group list` and `group members` do so
-by default. `--pager` pages any command's output and `--no-pager` turns paging off, for one
-command. `less` gets `LESS=FRX` unless you set `LESS`, so output that fits on the screen
-is printed as usual and keeps its colour. The pager starts with the first output, so an error
-before then, such as an unreachable server, shows without one.
+On a terminal, `change list`, `change view`, `change chain`, `project list`, `group list` and
+`group members` open their output in a full-screen view, and quitting it puts the screen back
+as it was. `↑`/`↓` (or `k`/`j`) scroll, space and `b` go a page down and up, `d` and `u` half
+a page, `g` and `G` to the top and bottom, and `q` quits. In `change chain` these keys move a
+cursor between the changes instead, `←`/`→` show the rest of long lines, and Enter checks out
+the latest patch set of the change the cursor is on, as `gerrit checkout` does, and quits.
 
-| Config file | Environment                  | Default                                                 |
-| ----------- | ---------------------------- | ------------------------------------------------------- |
-| `pager`     | `GERRIT_PAGER`, then `PAGER` | `less`; run by `sh`, so it can hold options (`less -S`) |
+`-I` (`--no-interactive`) prints the output instead, as piped output and `--json` always are.
+To make that the default, turn the view off in the settings; `-i` (`--interactive`) then opens
+it for one command.
 
-`GERRIT_PAGER` beats the config file, which beats `PAGER`. To turn paging off, set the pager
-to `cat` or to nothing:
-
-```yaml
-pager: cat
-```
+| Config file   | Environment          | Default |
+| ------------- | -------------------- | ------- |
+| `interactive` | `GERRIT_INTERACTIVE` | `true`  |
 
 ## Usage
 
@@ -164,7 +161,7 @@ gerrit change list --reviewer self -A        # changes you review, in every proj
 gerrit change list --status merged -n 10     # recently merged
 gerrit change list -A owner:alice -is:wip    # any Gerrit search operator; Tab completes them
 gerrit change view 12345                     # status, votes, files, latest comments
-gerrit change chain                          # the stack you're on, and what's built beside it
+gerrit change chain                          # the stack you're on; Enter checks out another change
 gerrit change chain --owner self             # ... with only the side branches that have your changes
 gerrit group members "Release Team"
 
@@ -211,8 +208,8 @@ work at the top level. Every command has examples in `--help`, and the full refe
 - **`change chain`** draws the stack a change is in as a graph, newest first, down to its
   branch, like `git log --graph`: the changes it is built on, and every open change built on
   it or beside it (including on an older patch set of the merged change at the bottom), each
-  branch in a column of its own. Each change shows its subject, its
-  number and what the web UI's Relation chain says about it, in its colours: Not current
+  branch in a column of its own. Each change shows its number and
+  subject, then what the web UI's Relation chain says about it, in its colours: Not current
   (the chain is built on a replaced patch set), Indirect relation, Merge Conflict (it needs
   a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active, then its
   owner. `--owner self` (or any account) leaves out the side branches with none of that

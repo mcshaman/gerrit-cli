@@ -17,20 +17,20 @@ gerrit project list [flags]
 ### Options
 
 ```
-  -d, --description     include project descriptions
-  -h, --help            help for list
-      --json            print JSON
-  -n, --limit int       list at most this many projects (0 for the server's limit)
-  -m, --match string    only projects whose name contains this
-  -p, --prefix string   only projects whose name starts with this
+  -d, --description      include project descriptions
+  -h, --help             help for list
+  -i, --interactive      open the interactive view on a terminal, whatever the settings say (env GERRIT_INTERACTIVE)
+      --json             print JSON
+  -n, --limit int        list at most this many projects (0 for the server's limit)
+  -m, --match string     only projects whose name contains this
+  -I, --no-interactive   print the output instead of opening the interactive view
+  -p, --prefix string    only projects whose name starts with this
 ```
 
 ### Options inherited from parent commands
 
 ```
       --host string   Gerrit SSH host or ~/.ssh/config alias (env GERRIT_HOST)
-      --no-pager      don't page the output
-      --pager         page the output with the pager (env GERRIT_PAGER), even of a command that doesn't by default
       --port int      Gerrit SSH port; 0 leaves it to your ssh config (env GERRIT_PORT) (default 29418)
       --user string   Gerrit user name; empty leaves it to your ssh config (env GERRIT_USER)
 ```

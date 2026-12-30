@@ -200,7 +200,7 @@ func TestCheckoutAndPushNewPatchSet(t *testing.T) {
 
 	// Patch set 1's branch now holds the amended commit, so checking patch set 1 out again
 	// stops rather than switching to it; --force resets the branch to patch set 1.
-	if msg := gerritFails(t, "checkout", number, "--patch-set", "1"); !strings.Contains(msg, "pass --force") {
+	if msg := gerritFails(t, "checkout", number, "--patch-set", "1"); !strings.Contains(msg, "--patch-set 1 --force") {
 		t.Fatalf("checkout of a moved branch: %q, want a hint about --force", msg)
 	}
 	gerritStderr(t, "checkout", number, "--patch-set", "1", "--force")

@@ -131,12 +131,11 @@ func TestLoadRefusesReadableToken(t *testing.T) {
 	}
 }
 
-func TestLoadPager(t *testing.T) {
-	for content, want := range map[string]*string{
-		"host: review\n":   nil,
-		"pager: \"\"\n":    new(""),
-		"pager: less -S\n": new("less -S"),
-		"pager: cat\n":     new("cat"),
+func TestLoadInteractive(t *testing.T) {
+	for content, want := range map[string]*bool{
+		"host: review\n":       nil,
+		"interactive: true\n":  new(true),
+		"interactive: false\n": new(false),
 	} {
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -146,8 +145,8 @@ func TestLoadPager(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load(%q) error = %v", content, err)
 		}
-		if (got.Pager == nil) != (want == nil) || got.Pager != nil && *got.Pager != *want {
-			t.Errorf("Load(%q).Pager = %v, want %v", content, got.Pager, want)
+		if (got.Interactive == nil) != (want == nil) || got.Interactive != nil && *got.Interactive != *want {
+			t.Errorf("Load(%q).Interactive = %v, want %v", content, got.Interactive, want)
 		}
 	}
 }
