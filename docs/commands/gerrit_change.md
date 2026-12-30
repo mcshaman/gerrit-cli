@@ -33,7 +33,6 @@ Find, inspect and update changes
 * [gerrit change abandon](gerrit_change_abandon.md)	 - Abandon a change
 * [gerrit change chain](gerrit_change_chain.md)	 - Show the changes a change is built on and the ones built beside and on it
 * [gerrit change checkout](gerrit_change_checkout.md)	 - Fetch a change and switch to it in a local branch
-* [gerrit change conflicts](gerrit_change_conflicts.md)	 - Check whether a change merges cleanly into its branch
 * [gerrit change list](gerrit_change_list.md)	 - List changes
 * [gerrit change open](gerrit_change_open.md)	 - Open a change in the web browser
 * [gerrit change push](gerrit_change_push.md)	 - Push the current commit to Gerrit for review

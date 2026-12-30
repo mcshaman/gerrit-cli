@@ -7,7 +7,7 @@ Rebase a change, or its whole chain, onto the latest commit of its branch
 Rebases the change on the server, as the Rebase button in the web UI does: its
 current patch set goes on top of the latest commit of its target branch (or of
 the change it depends on), as a new patch set. Gerrit refuses when that would
-conflict; `gerrit change conflicts` shows where, and how to rebase it locally.
+conflict, and it says how to rebase it locally.
 Your clone isn't changed: `gerrit checkout` fetches the new patch set.
 
 --chain is the web UI's "Rebase all ancestors": it rebases every open change this

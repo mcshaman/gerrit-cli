@@ -24,8 +24,7 @@ through) for a closed change; for an open one Merge Conflict (red) and Work in
 Progress (brown), as they apply, or else Active (yellow). Merge Conflict needs the
 HTTP access token or a server that computes mergeability for searches
 (change.mergeabilityComputationBehavior, off by default); --json then includes
-"mergeable". `gerrit change conflicts` checks with git instead. Set NO_COLOR to
-turn colour off.
+"mergeable". Set NO_COLOR to turn colour off.
 
 ```
 gerrit change view [<number|Change-Id>] [flags]

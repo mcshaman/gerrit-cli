@@ -178,7 +178,6 @@ gerrit change rebase 12345 --chain                     # ... and every open chan
 
 gerrit push --topic login-fix -r alice --wip   # upload HEAD for review, with Gerrit's push options
 gerrit checkout 12345                          # fetch the change into branch change/12345/<patch set>
-gerrit change conflicts                        # does the change you're on still merge into its branch?
 gerrit open 12345                              # open the change in the browser
 ```
 
@@ -202,18 +201,13 @@ work at the top level. Every command has examples in `--help`, and the full refe
   message, files and comments. With an [HTTP access token](#http-access-token-optional),
   Submit Requirements and Trigger Votes take the place of the plain votes, and Merge Conflict
   always shows; without one Merge Conflict needs a server that computes mergeability
-  (`change.mergeabilityComputationBehavior`, off by default). `change conflicts` checks
-  with git instead.
+  (`change.mergeabilityComputationBehavior`, off by default).
 - **Search operators** such as `is:wip` or `owner:alice` work as `change list` arguments, and
   replace what the flags would default to: `status:merged` instead of open changes,
   `project:` instead of the clone's.
 - **`push`** goes to the branch you track; otherwise to the branch of the change HEAD is
   built on, then the remote's default branch, saying which. `checkout` won't reset a branch
   you have committed to without `--force`.
-- **`change conflicts`** checks whether a change still merges cleanly into its branch, as the
-  web UI's "Merge Conflict" label does, following the project's submit settings. It needs a
-  clone and git 2.38 or later, leaves your working tree alone, and exits 0 (clean), 1
-  (conflicts or needs a rebase) or 2 (couldn't check).
 - **`change chain`** draws the stack a change is in as a graph, newest first, down to its
   branch, like `git log --graph`: the changes it is built on, and every open change built on
   it or beside it (including on an older patch set of the merged change at the bottom), each

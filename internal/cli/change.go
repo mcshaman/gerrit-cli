@@ -29,7 +29,6 @@ func newChangeCmd(st *state) *cobra.Command {
 		paged(newChangeListCmd(st)),
 		paged(newChangeViewCmd(st)),
 		newChangeTopicCmd(st),
-		newChangeConflictsCmd(st),
 		newChangeRebaseCmd(st),
 		paged(newChangeChainCmd(st)),
 		newCheckoutCmd(st),
@@ -298,8 +297,7 @@ func newChangeViewCmd(st *state) *cobra.Command {
 			"Progress (brown), as they apply, or else Active (yellow). Merge Conflict needs the\n" +
 			"HTTP access token or a server that computes mergeability for searches\n" +
 			"(change.mergeabilityComputationBehavior, off by default); --json then includes\n" +
-			"\"mergeable\". `gerrit change conflicts` checks with git instead. Set NO_COLOR to\n" +
-			"turn colour off.",
+			"\"mergeable\". Set NO_COLOR to turn colour off.",
 		Example: "  gerrit change view\n" +
 			"  gerrit change view 12345\n" +
 			"  gerrit change view I8473b95934b5732ac55d26311a706c9c2bde9940 --all-comments\n" +
