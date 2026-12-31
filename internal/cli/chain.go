@@ -304,13 +304,13 @@ func chainNode(l gerrit.Link, asked, greyed, color bool, loc *time.Location) *ou
 func chainTopicAndDates(ch gerrit.Change, loc *time.Location) string {
 	var parts []string
 	if ch.Topic != "" {
-		parts = append(parts, "Topic "+ch.Topic)
+		parts = append(parts, "Topic: "+ch.Topic)
 	}
 	if created := output.Time(ch.CreatedOn, loc); created != "" {
-		parts = append(parts, "Created "+created)
+		parts = append(parts, "Created: "+created)
 	}
 	if updated := output.Time(ch.LastUpdated, loc); updated != "" {
-		parts = append(parts, "Updated "+updated)
+		parts = append(parts, "Updated: "+updated)
 	}
 	return strings.Join(parts, " · ")
 }
