@@ -64,10 +64,10 @@ func TestChangeChainOwner(t *testing.T) {
 	// owns 11 and 12, the branch beside 10.
 	e.fake.Reply(chainLines(t, 11, 12), ownerArgs("alice")...)
 	res := e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--host", "review.example.com")
-	const dates = "Created 2025-12-05 02:00 · Updated 2025-12-05 02:00\n"
-	want := "● 10  Print the usage\n│ (Active) Administrator\n│ " + dates +
-		"│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n│ │ " + dates +
-		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n│ │ " + dates +
+	const dates = "Created 2025-12-05 02:00 · Updated 2025-12-05 02:00"
+	want := "● 10  Print the usage\n│ (Active) Administrator\n│ " + dates + "\n" +
+		"│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n│ │ " + dates + "\n" +
+		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n│ │ Topic verbose · " + dates + "\n" +
 		"├─╯\n○ 9  Validate the flags\n"
 	if !strings.HasPrefix(res.stdout, want) {
 		t.Errorf("chain --owner alice = %q, want it to start %q, without 13", res.stdout, want)

@@ -158,11 +158,16 @@ func TestSubmit(t *testing.T) {
 func TestRelationChain(t *testing.T) {
 	// The seeded chain in tools/cli: 10 on 9, and 9 on patch set 1 of 8, which is at 2.
 	// Beside 10, 11 on 9 and 12 on 11; and 13 on patch set 1 of 10, which is at 2.
-	// The dates are when the server was seeded, so they're checked by shape and left out.
-	dates := regexp.MustCompile(`\n[│ ]+Created [\d-]{10} [\d:]{5} · Updated [\d-]{10} [\d:]{5}`)
+	// The dates are when the server was seeded, so they're checked by shape, and their lines
+	// are left out.
+	dates := regexp.MustCompile(`\n[│ ]+(Topic verbose · )?Created [\d-]{10} [\d:]{5} · Updated [\d-]{10} [\d:]{5}`)
 	out := gerrit(t, "change", "chain", "10")
 	if n := len(dates.FindAllString(out, -1)); n != 6 {
 		t.Fatalf("chain of 10 = %q, with the dates of %d changes, want 6", out, n)
+	}
+	if strings.Count(out, "Topic ") != 1 ||
+		!strings.Contains(out, "│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n│ │ Topic verbose · Created ") {
+		t.Fatalf("chain of 10 = %q, want a topic on 11 alone", out)
 	}
 	out = dates.ReplaceAllString(out, "")
 	for _, want := range []string{

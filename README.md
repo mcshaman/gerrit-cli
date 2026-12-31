@@ -212,10 +212,10 @@ work at the top level. Every command has examples in `--help`, and the full refe
   subject, then what the web UI's Relation chain says about it, in its colours: Not current
   (the chain is built on a replaced patch set), Indirect relation, Merge Conflict (it needs
   a rebase before it can be merged), Merged, Abandoned, WIP, Submittable or Active, then its
-  owner, and below that when it was created and last updated (comments and votes count).
-  `--owner self` (or any account) leaves out the side branches with none of that account's
-  changes and greys out the others' changes in the line. `--json` lists the
-  `change rebase`s that bring it up to date.
+  owner, and below that its topic, if it has one, and when it was created and last updated
+  (comments and votes count). `--owner self` (or any account) leaves out the side branches
+  with none of that account's changes and greys out the others' changes in the line. `--json`
+  lists the `change rebase`s that bring it up to date.
 - **`change rebase --chain`** is the web UI's "Rebase all ancestors": name the top change and
   every open change it is built on is rebased too, bottom up. If one conflicts, it says how to
   rebase the chain locally. The changes below the conflict stay rebased; with an

@@ -65,6 +65,7 @@
       "patchSet": 1,
       "status": "open",
       "subject": "Add a --verbose flag",
+      "topic": "verbose",
       "owner": {
         "name": "Administrator",
         "email": "admin@example.com",
