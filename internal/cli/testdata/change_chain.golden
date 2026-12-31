@@ -1,14 +1,25 @@
 ○ 13  Colour the usage
 │ (Indirect relation) Administrator
+│ Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
+│
 ● 10  Print the usage
 │ (Active) Administrator
+│ Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
+│
 │ ○ 12  Document the exit codes
 │ │ (Active) Administrator
+│ │ Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
+│ │
 │ ○ 11  Add a --verbose flag
 │ │ (Active) Administrator
+│ │ Topic: verbose · Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
 ├─╯
 ○ 9  Validate the flags
 │ (Active) Administrator
+│ Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
+│
 ○ 8  Parse the flags ✓
 │ (Not current) Administrator
+│ Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00
+│
 ◆ main

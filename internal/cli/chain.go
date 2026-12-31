@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mcshaman/gerrit-cli/internal/completion"
 	"github.com/mcshaman/gerrit-cli/internal/gerrit"
@@ -26,7 +27,8 @@ func newChangeChainCmd(st *state) *cobra.Command {
 			"open change built on it or on one of the open changes below it, or on an older\n" +
 			"patch set of the merged change at the bottom, each branch in a column of its own.\n" +
 			"Each change shows its number and subject, then what the web UI's Relation chain\n" +
-			"says about it, in its colours, and its owner:\n\n" +
+			"says about it, in its colours, and its owner, then its topic, if it has one, and\n" +
+			"when it was created and last updated, which includes comments and votes:\n\n" +
 			"  Not current         the chain is built on a patch set the change has replaced\n" +
 			"                      (also \"Merged, not current\" and \"Abandoned, not current\")\n" +
 			"  Indirect relation   built on a patch set the chain isn't made of, such as an\n" +
@@ -77,6 +79,7 @@ type chainLink struct {
 	PatchSet int            `json:"patchSet"`
 	Status   string         `json:"status"`
 	Subject  string         `json:"subject"`
+	Topic    string         `json:"topic,omitempty"`
 	Owner    gerrit.Account `json:"owner"`
 	// OwnedByOwner says whether --owner's account owns the change; left out without it.
 	OwnedByOwner *bool  `json:"ownedByOwner,omitempty"`
@@ -88,6 +91,9 @@ type chainLink struct {
 	Mergeable *bool  `json:"mergeable"`
 	Outdated  bool   `json:"outdated"`
 	Reason    string `json:"reason,omitempty"`
+	// CreatedOn and LastUpdated are Unix timestamps, in seconds.
+	CreatedOn   int64 `json:"createdOn"`
+	LastUpdated int64 `json:"lastUpdated"`
 }
 
 // showChain prints the relation chain of the change args name; with owner, only the side
@@ -130,7 +136,7 @@ func (st *state) showChain(cmd *cobra.Command, args []string, owner string, asJS
 			"and it's built on its branch.\n", ch.Number)
 		return err
 	}
-	root, nodes := chainGraph(chain, ch.Number, owned, st.color(out))
+	root, nodes := chainGraph(chain, ch.Number, owned, st.color(out), st.deps.Location)
 	if st.view != nil {
 		st.pickChange(cmd, c, output.GraphLines(root), nodes, ch.Number)
 	}
@@ -186,6 +192,7 @@ func chainReport(asked int, chain gerrit.Chain, owned map[int]bool) chainJSON {
 			PatchSet:    l.PatchSet,
 			Status:      changeStatus(l.Change),
 			Subject:     l.Change.Subject,
+			Topic:       l.Change.Topic,
 			Owner:       l.Change.Owner,
 			InLine:      l.InLine,
 			State:       l.State,
@@ -193,6 +200,8 @@ func chainReport(asked int, chain gerrit.Chain, owned map[int]bool) chainJSON {
 			Mergeable:   l.Change.Mergeable,
 			Outdated:    l.Outdated != "",
 			Reason:      l.Outdated,
+			CreatedOn:   l.Change.CreatedOn,
+			LastUpdated: l.Change.LastUpdated,
 		}
 		if owned != nil {
 			link.OwnedByOwner = new(owned[l.Change.Number])
@@ -207,17 +216,18 @@ func chainReport(asked int, chain gerrit.Chain, owned map[int]bool) chainJSON {
 
 // chainGraph is the chain as a graph on its branch, with asked, the change asked for, marked,
 // and, when owned isn't nil, the changes not in it greyed out. nodes are the changes' nodes,
-// by number.
+// by number. Dates are in loc.
 func chainGraph(
 	chain gerrit.Chain,
 	asked int,
 	owned map[int]bool,
 	color bool,
+	loc *time.Location,
 ) (root *output.GraphNode, nodes map[int]*output.GraphNode) {
 	nodes = map[int]*output.GraphNode{}
 	for _, l := range chain.Links {
 		n := l.Change.Number
-		nodes[n] = chainNode(l, n == asked, owned != nil && !owned[n], color)
+		nodes[n] = chainNode(l, n == asked, owned != nil && !owned[n], color, loc)
 	}
 	root = &output.GraphNode{Marker: "◆", Lines: []string{chain.Branch}}
 	// Links come newest first, so the first change built on a change is the one to keep in
@@ -252,9 +262,9 @@ const mergeConflict = "Merge Conflict"
 
 const notCurrentColor output.Color = "97;48;5;166" // white on orange
 
-// chainNode is a change in the graph: its number and subject, then its state and owner. A
-// greyed-out change has its subject in grey.
-func chainNode(l gerrit.Link, asked, greyed, color bool) *output.GraphNode {
+// chainNode is a change in the graph: its number and subject, then its state and owner, then
+// its topic and its dates in loc. A greyed-out change has its subject in grey.
+func chainNode(l gerrit.Link, asked, greyed, color bool, loc *time.Location) *output.GraphNode {
 	marker, style := "○", output.Color("")
 	switch {
 	case l.Change.Status == "ABANDONED":
@@ -282,7 +292,27 @@ func chainNode(l gerrit.Link, asked, greyed, color bool) *output.GraphNode {
 		details += " " + output.Paint(color, grey, name)
 	}
 	title := strconv.Itoa(l.Change.Number) + "  " + subject
-	return &output.GraphNode{Marker: marker, Lines: []string{title, details}}
+	lines := []string{title, details}
+	if about := chainTopicAndDates(l.Change, loc); about != "" {
+		lines = append(lines, output.Paint(color, grey, about))
+	}
+	return &output.GraphNode{Marker: marker, Lines: lines}
+}
+
+// chainTopicAndDates is ch's topic and when it was created and last updated, leaving out what
+// Gerrit didn't give.
+func chainTopicAndDates(ch gerrit.Change, loc *time.Location) string {
+	var parts []string
+	if ch.Topic != "" {
+		parts = append(parts, "Topic: "+ch.Topic)
+	}
+	if created := output.Time(ch.CreatedOn, loc); created != "" {
+		parts = append(parts, "Created: "+created)
+	}
+	if updated := output.Time(ch.LastUpdated, loc); updated != "" {
+		parts = append(parts, "Updated: "+updated)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // chainTags are the change's state and, when it conflicts with its branch, Merge Conflict

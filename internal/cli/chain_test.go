@@ -64,8 +64,11 @@ func TestChangeChainOwner(t *testing.T) {
 	// owns 11 and 12, the branch beside 10.
 	e.fake.Reply(chainLines(t, 11, 12), ownerArgs("alice")...)
 	res := e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--host", "review.example.com")
-	want := "● 10  Print the usage\n│ (Active) Administrator\n│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n" +
-		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n├─╯\n○ 9  Validate the flags\n"
+	const dates = "Created: 2025-12-05 02:00 · Updated: 2025-12-05 02:00"
+	want := "● 10  Print the usage\n│ (Active) Administrator\n│ " + dates + "\n│\n" +
+		"│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n│ │ " + dates + "\n│ │\n" +
+		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n│ │ Topic: verbose · " + dates + "\n" +
+		"├─╯\n○ 9  Validate the flags\n"
 	if !strings.HasPrefix(res.stdout, want) {
 		t.Errorf("chain --owner alice = %q, want it to start %q, without 13", res.stdout, want)
 	}
@@ -179,6 +182,7 @@ func TestChangeChainColor(t *testing.T) {
 		"│ \x1b[97;48;5;166m Not current \x1b[0m \x1b[90mAdministrator\x1b[0m\n",                          // 9 is built on its old patch set
 		"○ 8  Parse the flags \x1b[32m✓\x1b[0m\n",                                                         // approved, so submittable
 		"○ 13  Colour the usage\n│ \x1b[30;102m Indirect relation \x1b[0m \x1b[90mAdministrator\x1b[0m\n", // on an old patch set of 10
+		"│ \x1b[90mCreated: 2025-12-05 02:00 · Updated: 2025-12-05 02:00\x1b[0m\n",
 		"│ ○ 12  Document the exit codes\n│ │ \x1b[30;103m Active \x1b[0m \x1b[90mAdministrator\x1b[0m\n", // beside 10, in a column of its own
 	} {
 		if !strings.Contains(res.stdout, want) {
@@ -215,8 +219,8 @@ func TestChangeChainAlone(t *testing.T) {
 }
 
 func TestChangeChainAbandonedParent(t *testing.T) {
-	// Hand-written: 3 is built on 2, which is abandoned.
-	top := `{"project":"demo","branch":"main","number":3,"subject":"On top","status":"NEW","open":true,` +
+	// Hand-written: 3 is built on 2, which is abandoned and has no dates.
+	top := `{"project":"demo","branch":"main","number":3,"subject":"On top","status":"NEW","open":true,"createdOn":1764900000,"lastUpdated":1765000000,` +
 		`"currentPatchSet":{"number":1},"dependsOn":[{"number":2,"ref":"refs/changes/02/2/1","isCurrentPatchSet":true}]}` + "\n"
 	parent := `{"project":"demo","branch":"main","number":2,"subject":"Dropped","status":"ABANDONED","open":false,` +
 		`"currentPatchSet":{"number":1}}` + "\n"
@@ -227,7 +231,7 @@ func TestChangeChainAbandonedParent(t *testing.T) {
 	e.fake.Reply("", submittableArgs("demo")...)
 	e.fake.Reply(fixture(t, "change_mergeable.json"), mergeableArgs("demo")...)
 	res := e.mustRun(t, "", "change", "chain", "3", "--host", "review.example.com")
-	if want := "● 3  On top\n│ (Active)\n○ 2  Dropped\n│ (Abandoned)\n◆ main\n"; res.stdout != want {
+	if want := "● 3  On top\n│ (Active)\n│ Created: 2025-12-05 02:00 · Updated: 2025-12-06 05:46\n│\n○ 2  Dropped\n│ (Abandoned)\n│\n◆ main\n"; res.stdout != want {
 		t.Fatalf("chain with an abandoned parent = %q, want %q", res.stdout, want)
 	}
 }
