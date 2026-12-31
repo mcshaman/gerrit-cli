@@ -36,9 +36,11 @@ func Graph(w io.Writer, root *GraphNode) error {
 
 // GraphLines draws root and the nodes built on it newest first, as git log --graph does: a
 // line of nodes stays in one column, and only where a node has more than one child does a
-// column open to its right.
+// column open to its right. A line with only the columns on it separates one node from the
+// next, except where a column closing already does.
 //
 //	○ Print the usage
+//	│
 //	│ ○ Add a --verbose flag
 //	├─╯
 //	○ Validate the flags
@@ -51,6 +53,7 @@ func drawNode(lines []GraphLine, n *GraphNode, col int, isRoot bool) []GraphLine
 	for i, child := range n.Children {
 		if i == 0 {
 			lines = drawNode(lines, child, col, false)
+			lines = append(lines, GraphLine{Text: lanes + "│"})
 			continue
 		}
 		lines = drawNode(lines, child, col+1, false)

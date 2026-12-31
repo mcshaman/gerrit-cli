@@ -174,7 +174,7 @@ func TestRelationChain(t *testing.T) {
 		"● 10  Print the usage\n│ (Active) Administrator\n",
 		"○ 13  Colour the usage\n│ (Indirect relation) Administrator\n",
 		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n├─╯\n",
-		"○ 8  Parse the flags ✓\n│ (Not current) Administrator\n◆ main\n",
+		"○ 8  Parse the flags ✓\n│ (Not current) Administrator\n│\n◆ main\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("chain of 10 = %q, want it to contain %q", out, want)
@@ -185,7 +185,7 @@ func TestRelationChain(t *testing.T) {
 	if mine := dates.ReplaceAllString(gerrit(t, "change", "chain", "10", "--owner", "admin"), ""); mine != out {
 		t.Fatalf("chain of 10 --owner admin = %q, want all of it, %q", mine, out)
 	}
-	if want := "● 10  Print the usage\n│ (Active) Administrator\n○ 9  Validate the flags\n"; !strings.HasPrefix(
+	if want := "● 10  Print the usage\n│ (Active) Administrator\n│\n○ 9  Validate the flags\n"; !strings.HasPrefix(
 		dates.ReplaceAllString(gerrit(t, "change", "chain", "10", "--owner", "alice"), ""), want) {
 		t.Fatalf("chain of 10 --owner alice, want only the line, starting %q", want)
 	}

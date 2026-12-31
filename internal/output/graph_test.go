@@ -25,10 +25,13 @@ func TestGraph(t *testing.T) {
 	}
 	want := `○ Print it
 │ 11
+│
 ○ Usage
 │ 10
+│
 │ ○ Docs
 │ │ 13
+│ │
 │ │ ○ Tests
 │ │ │ 14
 │ ├─╯
@@ -37,8 +40,10 @@ func TestGraph(t *testing.T) {
 ├─╯
 ○ Validate
 │ 9
+│
 ○ Parse
 │ 8
+│
 ◆ main
 `
 	if b.String() != want {
@@ -51,7 +56,7 @@ func TestGraphNodeWithoutText(t *testing.T) {
 	if err := output.Graph(&b, &output.GraphNode{Marker: "◆", Children: []*output.GraphNode{node("A")}}); err != nil {
 		t.Fatal(err)
 	}
-	if want := "○ A\n◆\n"; b.String() != want {
+	if want := "○ A\n│\n◆\n"; b.String() != want {
 		t.Fatalf("Graph() = %q, want %q", b.String(), want)
 	}
 }

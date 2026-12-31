@@ -65,8 +65,8 @@ func TestChangeChainOwner(t *testing.T) {
 	e.fake.Reply(chainLines(t, 11, 12), ownerArgs("alice")...)
 	res := e.mustRun(t, "", "change", "chain", "10", "--owner", "alice", "--host", "review.example.com")
 	const dates = "Created 2025-12-05 02:00 · Updated 2025-12-05 02:00"
-	want := "● 10  Print the usage\n│ (Active) Administrator\n│ " + dates + "\n" +
-		"│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n│ │ " + dates + "\n" +
+	want := "● 10  Print the usage\n│ (Active) Administrator\n│ " + dates + "\n│\n" +
+		"│ ○ 12  Document the exit codes\n│ │ (Active) Administrator\n│ │ " + dates + "\n│ │\n" +
 		"│ ○ 11  Add a --verbose flag\n│ │ (Active) Administrator\n│ │ Topic verbose · " + dates + "\n" +
 		"├─╯\n○ 9  Validate the flags\n"
 	if !strings.HasPrefix(res.stdout, want) {
@@ -231,7 +231,7 @@ func TestChangeChainAbandonedParent(t *testing.T) {
 	e.fake.Reply("", submittableArgs("demo")...)
 	e.fake.Reply(fixture(t, "change_mergeable.json"), mergeableArgs("demo")...)
 	res := e.mustRun(t, "", "change", "chain", "3", "--host", "review.example.com")
-	if want := "● 3  On top\n│ (Active)\n│ Created 2025-12-05 02:00 · Updated 2025-12-06 05:46\n○ 2  Dropped\n│ (Abandoned)\n◆ main\n"; res.stdout != want {
+	if want := "● 3  On top\n│ (Active)\n│ Created 2025-12-05 02:00 · Updated 2025-12-06 05:46\n│\n○ 2  Dropped\n│ (Abandoned)\n│\n◆ main\n"; res.stdout != want {
 		t.Fatalf("chain with an abandoned parent = %q, want %q", res.stdout, want)
 	}
 }
