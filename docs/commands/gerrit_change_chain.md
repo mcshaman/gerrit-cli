@@ -9,7 +9,8 @@ its branch: the changes it is built on (marked ○, the change itself ●), and 
 open change built on it or on one of the open changes below it, or on an older
 patch set of the merged change at the bottom, each branch in a column of its own.
 Each change shows its number and subject, then what the web UI's Relation chain
-says about it, in its colours, and its owner:
+says about it, in its colours, and its owner, then when it was created and last
+updated, which includes comments and votes:
 
   Not current         the chain is built on a patch set the change has replaced
                       (also "Merged, not current" and "Abandoned, not current")

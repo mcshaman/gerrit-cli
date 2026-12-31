@@ -4,6 +4,7 @@ package itest_test
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,7 +158,13 @@ func TestSubmit(t *testing.T) {
 func TestRelationChain(t *testing.T) {
 	// The seeded chain in tools/cli: 10 on 9, and 9 on patch set 1 of 8, which is at 2.
 	// Beside 10, 11 on 9 and 12 on 11; and 13 on patch set 1 of 10, which is at 2.
+	// The dates are when the server was seeded, so they're checked by shape and left out.
+	dates := regexp.MustCompile(`\n[│ ]+Created [\d-]{10} [\d:]{5} · Updated [\d-]{10} [\d:]{5}`)
 	out := gerrit(t, "change", "chain", "10")
+	if n := len(dates.FindAllString(out, -1)); n != 6 {
+		t.Fatalf("chain of 10 = %q, with the dates of %d changes, want 6", out, n)
+	}
+	out = dates.ReplaceAllString(out, "")
 	for _, want := range []string{
 		"● 10  Print the usage\n│ (Active) Administrator\n",
 		"○ 13  Colour the usage\n│ (Indirect relation) Administrator\n",
@@ -170,11 +177,11 @@ func TestRelationChain(t *testing.T) {
 	}
 	// The seed makes every change as admin: --owner admin keeps them all, and --owner alice
 	// only the line down to the branch.
-	if mine := gerrit(t, "change", "chain", "10", "--owner", "admin"); mine != out {
+	if mine := dates.ReplaceAllString(gerrit(t, "change", "chain", "10", "--owner", "admin"), ""); mine != out {
 		t.Fatalf("chain of 10 --owner admin = %q, want all of it, %q", mine, out)
 	}
 	if want := "● 10  Print the usage\n│ (Active) Administrator\n○ 9  Validate the flags\n"; !strings.HasPrefix(
-		gerrit(t, "change", "chain", "10", "--owner", "alice"), want) {
+		dates.ReplaceAllString(gerrit(t, "change", "chain", "10", "--owner", "alice"), ""), want) {
 		t.Fatalf("chain of 10 --owner alice, want only the line, starting %q", want)
 	}
 	nine := decode[struct {

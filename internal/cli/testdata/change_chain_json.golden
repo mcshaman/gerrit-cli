@@ -18,7 +18,9 @@
       "submittable": false,
       "mergeable": null,
       "outdated": true,
-      "reason": "built on patch set 1 of change 10, which is now at 2"
+      "reason": "built on patch set 1 of change 10, which is now at 2",
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     },
     {
       "number": 10,
@@ -35,7 +37,9 @@
       "state": "Active",
       "submittable": false,
       "mergeable": null,
-      "outdated": false
+      "outdated": false,
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     },
     {
       "number": 12,
@@ -52,7 +56,9 @@
       "state": "Active",
       "submittable": false,
       "mergeable": null,
-      "outdated": false
+      "outdated": false,
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     },
     {
       "number": 11,
@@ -69,7 +75,9 @@
       "state": "Active",
       "submittable": false,
       "mergeable": null,
-      "outdated": false
+      "outdated": false,
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     },
     {
       "number": 9,
@@ -87,7 +95,9 @@
       "submittable": false,
       "mergeable": null,
       "outdated": true,
-      "reason": "built on patch set 1 of change 8, which is now at 2"
+      "reason": "built on patch set 1 of change 8, which is now at 2",
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     },
     {
       "number": 8,
@@ -103,7 +113,9 @@
       "state": "Not current",
       "submittable": true,
       "mergeable": null,
-      "outdated": false
+      "outdated": false,
+      "createdOn": 1764900000,
+      "lastUpdated": 1764900000
     }
   ],
   "rebase": [
